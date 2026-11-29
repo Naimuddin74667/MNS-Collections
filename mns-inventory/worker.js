@@ -8,7 +8,8 @@
 // Everything else needs header:  Authorization: Bearer <token>
 //
 // Listing content (for Amazon / Flipkart push). Written once per parent SKU (ER-001) and shared by
-// all colour variants (ER-001-GLD, ER-001-SLV). "{colour}" in any text is replaced per variant.
+// all colour variants (ER-001-GLD, ER-001-SLV). "{colour}" and "{stone}" in any text are replaced per variant.
+// data.status: draft | confirmed | pushed
 //   GET  ?action=getListing&sku=<SKU>        → { listing } fully resolved for one SKU (text, prices, stock)
 //   GET  ?action=getListing&parent=<PARENT>  → { parent, data, skus } raw shared content for editing
 //   POST ?action=saveListing  { parent, data }
@@ -315,8 +316,10 @@ function skuParts(sku) {
   if (parts.length >= 3 && /^[A-Z]{2,4}$/.test(last)) return { parent: parts.slice(0, -1).join('-'), code: last, colour: COLOURS[last] || last };
   return { parent: String(sku || '').toUpperCase(), code: '', colour: '' };
 }
-const fill = (v, colour) => typeof v === 'string' ? v.replace(/\{colour\}/gi, colour).replace(/[ \t]{2,}/g, ' ').trim()
-  : Array.isArray(v) ? v.map(x => fill(x, colour)).filter(Boolean) : v;
+const LISTING_STATUSES = ['draft', 'confirmed', 'pushed'];
+const fill = (v, colour, stone = '') => typeof v === 'string'
+  ? v.replace(/\{colour\}/gi, colour).replace(/\{stone\}/gi, stone).replace(/[ \t]{2,}/g, ' ').trim()
+  : Array.isArray(v) ? v.map(x => fill(x, colour, stone)).filter(Boolean) : v;
 
 // Merge shared content + this SKU's own values (colour, title override) + product row
 function resolveListing(p, raw) {
@@ -324,20 +327,23 @@ function resolveListing(p, raw) {
   const d = raw || {};
   const v = (d.variants || {})[p.sku] || {};
   const colour = v.colour || skuColour || d.colour || '';
-  const t = k => fill(d[k] || '', colour) || null;
+  const stone = v.stone || '';
+  const f = x => fill(x, colour, stone);
+  const t = k => f(d[k] || '') || null;
   const out = {
     sku: p.sku, parent, variant_code: code || null, product_id: p.id, active: !!p.active,
     ...LISTING_DEFAULTS,
     brand: d.brand || LISTING_DEFAULTS.brand,
-    title: fill(v.title || d.title || p.name, colour),
-    amazon_title: fill(v.title || d.amazon_title || d.title || p.name, colour),
-    flipkart_title: fill(v.title || d.flipkart_title || d.title || p.name, colour),
-    bullets: fill(d.bullets || [], colour),
+    title: f(v.title || d.title || p.name),
+    amazon_title: f(v.title || d.amazon_title || d.title || p.name),
+    flipkart_title: f(v.title || d.flipkart_title || d.title || p.name),
+    bullets: f(d.bullets || []),
     description: t('description'),
     amazon_description: t('amazon_description') || t('description'),
     flipkart_description: t('flipkart_description') || t('description'),
     search_keywords: t('search_keywords'),
-    colour,
+    colour, stone: stone || null,
+    status: LISTING_STATUSES.includes(d.status) ? d.status : 'draft',
     attributes: {},
     price: { cost: p.cost_price, selling: p.sell_price, mrp: p.mrp },
     stock: p.stock, amazon_asin: p.amazon_asin, flipkart_fsn: p.flipkart_fsn,
@@ -345,7 +351,7 @@ function resolveListing(p, raw) {
   };
   for (const k of ['product_type', 'jewellery_type', 'material', 'base_metal', 'plating', 'stone', 'closure', 'occasion',
     'style', 'target_audience', 'size', 'weight_g', 'pack_contents', 'care', 'warranty'])
-    if (d[k] != null && d[k] !== '') out.attributes[k] = fill(d[k], colour);
+    if (d[k] != null && d[k] !== '') out.attributes[k] = f(d[k]);
   return out;
 }
 
@@ -371,6 +377,7 @@ async function getListing(db, url) {
 async function saveListing(db, body, user) {
   const parent = text(body.parent, 60);
   if (!parent || !body.data || typeof body.data !== 'object') return fail('parent and data are required');
+  if (!LISTING_STATUSES.includes(body.data.status)) body.data.status = 'draft';
   const str = JSON.stringify(body.data);
   if (str.length > 100000) return fail('Listing text is too long');
   await db.prepare(`INSERT INTO listings (parent, data, updated_by) VALUES (?,?,?)

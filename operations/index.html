@@ -396,7 +396,8 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 <div class="modal-bg hidden" id="listingModal">
   <form class="modal wide" id="listingForm">
     <h2>Listing — <span id="lmParent"></span></h2>
-    <div class="hint" style="margin-top:0">One listing for all colours of this product. Write <b>{colour}</b> wherever the colour should appear — it becomes Gold, Silver… per SKU.</div>
+    <div class="hint" style="margin-top:0">One listing for all colours of this product. Write <b>{colour}</b> wherever the colour should appear — it becomes Gold, Silver… per SKU. Write <b>{stone}</b> where the stone colour differs per SKU (set it under "Per colour").</div>
+    <label>Status</label><select id="lmStatus" style="width:auto"><option value="draft">Draft</option><option value="confirmed">Confirmed</option><option value="pushed">Pushed</option></select>
     <div class="lm-fixed" id="lmFixed"></div>
 
     <div class="lm-sec">
@@ -430,7 +431,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 
     <div class="lm-sec">
       <h3>Per colour</h3>
-      <div class="hint" style="margin-top:0">Colour comes from the SKU. Title here replaces the common title for that SKU only — leave blank normally.</div>
+      <div class="hint" style="margin-top:0">Colour comes from the SKU. Stone fills <b>{stone}</b> for that SKU (e.g. Peach, White). Title here replaces the common title for that SKU only — leave blank normally.</div>
       <table class="lm-var" id="lmVars"></table>
     </div>
 
@@ -912,7 +913,7 @@ function lmCollect() {
     title: $('lmTitle').value.trim(), amazon_title: $('lmAmzTitle').value.trim(), flipkart_title: $('lmFkTitle').value.trim(),
     bullets: [1, 2, 3, 4, 5].map(i => $('lmB' + i).value.trim()).filter(Boolean),
     description: $('lmDesc').value.trim(), amazon_description: $('lmAmzDesc').value.trim(), flipkart_description: $('lmFkDesc').value.trim(),
-    search_keywords: $('lmKeys').value.trim(), variants: {},
+    search_keywords: $('lmKeys').value.trim(), status: $('lmStatus').value, variants: {},
   };
   document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => { if (i.value.trim()) d[i.dataset.attr] = i.value.trim(); });
   document.querySelectorAll('#lmVars [data-vsku]').forEach(i => {
@@ -927,11 +928,12 @@ function lmCollect() {
 function lmResolve(d, sku) {
   const v = (d.variants || {})[sku] || {};
   const colour = v.colour || skuParts(sku).label || '';
-  const f = t => String(t || '').replace(/\{colour\}/gi, colour).replace(/[ \t]{2,}/g, ' ').trim();
+  const stone = v.stone || '';
+  const f = t => String(t || '').replace(/\{colour\}/gi, colour).replace(/\{stone\}/gi, stone).replace(/[ \t]{2,}/g, ' ').trim();
   const p = products.find(x => x.sku === sku) || {};
   const title = f(v.title || d.title || p.name);
   return [
-    `SKU: ${sku}   Colour: ${colour || '—'}`,
+    `SKU: ${sku}   Colour: ${colour || '—'}   Stone: ${stone || '—'}   Status: ${d.status || 'draft'}`,
     `Amazon title: ${f(v.title || d.amazon_title || d.title || p.name)}`,
     `Flipkart title: ${f(v.title || d.flipkart_title || d.title || p.name)}`,
     '', 'Bullets:', ...(d.bullets || []).map(b => '• ' + f(b)),
@@ -962,11 +964,13 @@ async function openListing() {
     [1, 2, 3, 4, 5].forEach(i => $('lmB' + i).value = (d.bullets || [])[i - 1] || '');
     $('lmDesc').value = d.description || ''; $('lmAmzDesc').value = d.amazon_description || ''; $('lmFkDesc').value = d.flipkart_description || '';
     $('lmKeys').value = d.search_keywords || '';
+    $('lmStatus').value = ['draft', 'confirmed', 'pushed'].includes(d.status) ? d.status : 'draft';
     document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => i.value = d[i.dataset.attr] || '');
     $('lmVars').innerHTML = lmSkus.map(s => {
       const v = (d.variants || {})[s] || {};
       return `<tr><td>${esc(s)}</td>
-        <td style="width:22%"><input data-vsku="${esc(s)}" data-vf="colour" value="${esc(v.colour || '')}" placeholder="${esc(skuParts(s).label || 'Colour')}"></td>
+        <td style="width:18%"><input data-vsku="${esc(s)}" data-vf="colour" value="${esc(v.colour || '')}" placeholder="${esc(skuParts(s).label || 'Colour')}"></td>
+        <td style="width:18%"><input data-vsku="${esc(s)}" data-vf="stone" value="${esc(v.stone || '')}" placeholder="Stone (e.g. Peach)"></td>
         <td><input data-vsku="${esc(s)}" data-vf="title" value="${esc(v.title || '')}" placeholder="Title override (optional)"></td></tr>`;
     }).join('');
     $('lmPrevSku').innerHTML = lmSkus.map(s => `<option${s === sku ? ' selected' : ''}>${esc(s)}</option>`).join('');
