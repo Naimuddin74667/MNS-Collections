@@ -10,3 +10,8 @@ workers_dev = true
 binding = "DB"
 database_name = "mns_inventory"
 database_id = "__D1_ID__"
+
+# Catalog images (Amazon-ready). Bucket is created by the workflow if missing.
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "mns-catalog"

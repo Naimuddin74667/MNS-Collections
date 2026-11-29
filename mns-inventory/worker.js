@@ -7,6 +7,13 @@
 //   POST ?action=login                 → { token, user }
 // Everything else needs header:  Authorization: Bearer <token>
 //
+// Catalog images (Amazon-ready, stored in R2 bucket `mns-catalog`, binding IMAGES):
+//   POST ?action=uploadImage&product_id=<id>&slot=<MAIN|PT01..PT08>&w=<px>&h=<px>&filename=<name>
+//        body = raw image bytes (image/jpeg or image/png, max 10 MB)
+//   GET  ?action=listImages[&product_id=<id>]  → { images:[{ product_id, sku, slot, url, ... }] }
+//   POST ?action=deleteImage  { id }
+//   GET  /img/<SKU>/<SLOT>-<version>.jpg       → PUBLIC (no login) so Amazon can download it
+//
 // Stock is never stored directly: it is the SUM of `delta` in the movements table.
 //   stock-in (purchase)  → delta > 0
 //   stock-out (sale etc) → delta < 0
@@ -15,6 +22,10 @@
 const SESSION_DAYS = 30;
 const PBKDF2_ITERATIONS = 100000; // Workers' max for PBKDF2
 const CHANNELS = ['Amazon', 'Flipkart', 'Instagram', 'WhatsApp', 'Offline', 'Damage', 'Other'];
+// Amazon image slots: MAIN (white background) + up to 8 other images
+const IMAGE_SLOTS = ['MAIN', 'PT01', 'PT02', 'PT03', 'PT04', 'PT05', 'PT06', 'PT07', 'PT08'];
+const IMAGE_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png' };
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024; // Amazon's limit
 
 // ---------- schema (auto-created on first request) ----------
 let tablesReady = false;
@@ -60,6 +71,19 @@ async function ensureTables(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_mov_product ON movements(product_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_mov_date ON movements(move_date)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS product_images (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      product_id INTEGER NOT NULL,
+      slot TEXT NOT NULL,
+      r2_key TEXT NOT NULL,
+      filename TEXT,
+      content_type TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      width INTEGER,
+      height INTEGER,
+      uploaded_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(product_id, slot))`),
   ]);
   tablesReady = true;
 }
@@ -193,11 +217,80 @@ async function saveProduct(db, body) {
   }
 }
 
-async function deleteProduct(db, body) {
+async function deleteProduct(db, body, env) {
   const used = await db.prepare('SELECT COUNT(*) AS n FROM movements WHERE product_id = ?').bind(body.id).first();
   if (used.n > 0) return fail('This product has stock history — mark it inactive instead of deleting');
-  await db.prepare('DELETE FROM products WHERE id = ?').bind(body.id).run();
+  const { results: imgs } = await db.prepare('SELECT r2_key FROM product_images WHERE product_id = ?').bind(body.id).all();
+  if (imgs.length && env.IMAGES) await env.IMAGES.delete(imgs.map(i => i.r2_key));
+  await db.batch([
+    db.prepare('DELETE FROM product_images WHERE product_id = ?').bind(body.id),
+    db.prepare('DELETE FROM products WHERE id = ?').bind(body.id),
+  ]);
   return json({ ok: true });
+}
+
+// ---------- catalog images (R2) ----------
+function imageUrl(origin, key) { return `${origin}/img/${key}`; }
+
+async function uploadImage(db, env, request, url, user) {
+  if (!env.IMAGES) return fail('Image storage (R2) is not connected to this worker', 500);
+  const productId = Number(url.searchParams.get('product_id'));
+  const slot = String(url.searchParams.get('slot') || '').toUpperCase();
+  if (!IMAGE_SLOTS.includes(slot)) return fail('Slot must be one of ' + IMAGE_SLOTS.join(', '));
+  const product = await db.prepare('SELECT id, sku FROM products WHERE id = ?').bind(productId).first();
+  if (!product) return fail('Product not found');
+  const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  const ext = IMAGE_TYPES[type];
+  if (!ext) return fail('Upload a JPEG or PNG image');
+  const data = await request.arrayBuffer();
+  if (!data.byteLength) return fail('Empty file');
+  if (data.byteLength > IMAGE_MAX_BYTES) return fail('Image is over 10 MB — Amazon will reject it');
+
+  // New key on every upload so Amazon and browsers never serve a stale cached copy
+  const safeSku = product.sku.replace(/[^A-Z0-9_-]/gi, '_');
+  const key = `${safeSku}/${slot}-${Date.now().toString(36)}.${ext}`;
+  await env.IMAGES.put(key, data, { httpMetadata: { contentType: type, cacheControl: 'public, max-age=31536000, immutable' } });
+
+  const old = await db.prepare('SELECT r2_key FROM product_images WHERE product_id = ? AND slot = ?').bind(productId, slot).first();
+  const w = Math.round(num(url.searchParams.get('w'))) || null;
+  const h = Math.round(num(url.searchParams.get('h'))) || null;
+  await db.prepare(`INSERT INTO product_images (product_id, slot, r2_key, filename, content_type, bytes, width, height, uploaded_by)
+    VALUES (?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(product_id, slot) DO UPDATE SET r2_key=excluded.r2_key, filename=excluded.filename,
+      content_type=excluded.content_type, bytes=excluded.bytes, width=excluded.width, height=excluded.height,
+      uploaded_by=excluded.uploaded_by, created_at=datetime('now')`)
+    .bind(productId, slot, key, text(url.searchParams.get('filename'), 200), type, data.byteLength, w, h, user.username).run();
+  if (old && old.r2_key !== key) await env.IMAGES.delete(old.r2_key);
+  return json({ ok: true, slot, url: imageUrl(url.origin, key), bytes: data.byteLength });
+}
+
+async function listImages(db, url) {
+  const productId = url.searchParams.get('product_id');
+  const sql = `SELECT i.*, p.sku FROM product_images i JOIN products p ON p.id = i.product_id
+               ${productId ? 'WHERE i.product_id = ?' : ''} ORDER BY p.sku, i.slot`;
+  const { results } = await (productId ? db.prepare(sql).bind(productId) : db.prepare(sql)).all();
+  return json({ ok: true, slots: IMAGE_SLOTS, images: results.map(r => ({ ...r, url: imageUrl(url.origin, r.r2_key) })) });
+}
+
+async function deleteImage(db, env, body) {
+  const row = await db.prepare('SELECT * FROM product_images WHERE id = ?').bind(body.id).first();
+  if (!row) return fail('Image not found');
+  if (env.IMAGES) await env.IMAGES.delete(row.r2_key);
+  await db.prepare('DELETE FROM product_images WHERE id = ?').bind(body.id).run();
+  return json({ ok: true });
+}
+
+// Public, read-only image delivery (Amazon fetches from here)
+async function serveImage(env, url) {
+  if (!env.IMAGES) return new Response('Not found', { status: 404 });
+  const key = decodeURIComponent(url.pathname.slice('/img/'.length));
+  if (!/^[A-Za-z0-9_-]+\/[A-Z0-9]+-[a-z0-9]+\.(jpg|png)$/.test(key)) return new Response('Not found', { status: 404 });
+  const obj = await env.IMAGES.get(key);
+  if (!obj) return new Response('Not found', { status: 404 });
+  const headers = new Headers(CORS);
+  obj.writeHttpMetadata(headers);
+  headers.set('ETag', obj.httpEtag);
+  return new Response(obj.body, { headers });
 }
 
 async function listMovements(db, url) {
@@ -295,11 +388,13 @@ export default {
   async fetch(request, env) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
+    if (request.method === 'GET' && url.pathname.startsWith('/img/')) return serveImage(env, url);
     const action = url.searchParams.get('action') || '';
     const db = env.DB;
     try {
       await ensureTables(db);
-      const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
+      // uploadImage sends raw bytes, so don't try to read its body as JSON
+      const body = request.method === 'POST' && action !== 'uploadImage' ? await request.json().catch(() => ({})) : {};
 
       // Public
       if (action === 'setupStatus') return setupStatus(db);
@@ -317,7 +412,10 @@ export default {
         case 'logout': return logout(db, request);
         case 'listProducts': return listProducts(db);
         case 'saveProduct': return saveProduct(db, body);
-        case 'deleteProduct': return deleteProduct(db, body);
+        case 'deleteProduct': return deleteProduct(db, body, env);
+        case 'uploadImage': return uploadImage(db, env, request, url, user);
+        case 'listImages': return listImages(db, url);
+        case 'deleteImage': return deleteImage(db, env, body);
         case 'listMovements': return listMovements(db, url);
         case 'addMovement': return addMovement(db, body, user);
         case 'deleteMovement': return deleteMovement(db, body);

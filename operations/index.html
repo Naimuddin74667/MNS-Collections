@@ -113,6 +113,19 @@ tr:last-child td{border-bottom:none}
 .img-pick .prev{width:72px;height:72px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);overflow:hidden;flex-shrink:0;display:grid;place-items:center;font-size:11px;color:var(--muted)}
 .img-pick .prev img{width:100%;height:100%;object-fit:cover}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
+/* ---- catalog photos (Amazon slots) ---- */
+.cat-wrap{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cat-head h3{margin:0;font-size:15px;font-family:var(--sans);font-weight:500}
+.cat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
+.cat-slot{position:relative;aspect-ratio:1;border-radius:8px;background:var(--surface2);border:1px dashed var(--line);overflow:hidden;cursor:pointer;display:grid;place-items:center;font-size:11px;color:var(--muted)}
+.cat-slot:hover{border-color:var(--accent)}
+.cat-slot.has{border-style:solid;background:#fff}
+.cat-slot img{width:100%;height:100%;object-fit:contain}
+.cat-slot .tag{position:absolute;left:4px;top:4px;background:rgba(30,11,16,.85);color:var(--text);border-radius:4px;padding:0 5px;font-size:10px;line-height:16px}
+.cat-slot .tag.low{background:var(--warn);color:var(--bg)}
+.cat-slot .del{position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(30,11,16,.85);color:var(--bad);font-size:12px;line-height:20px;padding:0;cursor:pointer}
+.cat-slot.busy::after{content:'Uploading…';position:absolute;inset:0;display:grid;place-items:center;background:rgba(30,11,16,.75);color:var(--text)}
 
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--accent);padding:10px 18px;border-radius:10px;z-index:99;font-size:14px}
 .toast.err{border-color:var(--bad);color:var(--bad)}
@@ -372,6 +385,15 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
     </div>
     <div id="pmOpeningWrap"><label>Opening stock (qty on hand now)</label><input id="pmOpening" type="number" min="0" value="0"></div>
     <label class="check"><input type="checkbox" id="pmActive" checked> Active</label>
+    <div class="cat-wrap hidden" id="catWrap">
+      <div class="cat-head">
+        <h3>Catalog photos (Amazon)</h3>
+        <label class="btn sm" style="margin:0;color:var(--text)">Add several…<input type="file" id="catMulti" accept="image/jpeg,image/png" multiple hidden></label>
+      </div>
+      <div class="hint" style="margin-top:4px">Full size, saved as-is. MAIN = white background. "Add several" fills empty slots in file-name order (01, 02…). Saved instantly — no need to press Save.</div>
+      <div class="cat-grid" id="catGrid"></div>
+      <input type="file" id="catOne" accept="image/jpeg,image/png" hidden>
+    </div>
     <div class="foot">
       <button type="button" class="btn danger hidden" id="pmDelete" style="margin-right:auto">Delete</button>
       <button type="button" class="btn" data-close>Cancel</button>
@@ -758,6 +780,8 @@ function openProduct(p) {
   $('pmFile').value = '';
   setPmImage(p.image || null);
   pmVarNote();
+  $('catWrap').classList.toggle('hidden', isNew);
+  if (!isNew) loadCatalog(p.id);
   $('productModal').classList.remove('hidden');
   $('pmSku').focus();
 }
@@ -814,6 +838,98 @@ $('pmDelete').addEventListener('click', async () => {
     await api('deleteProduct', { id: Number($('pmId').value) });
     closeModals(); toast('Product deleted'); refreshAll();
   } catch (err) { toast(err.message, true); }
+});
+
+// ---- catalog photos (full size, stored in R2, public URLs for Amazon) ----
+const CAT_SLOTS = ['MAIN', 'PT01', 'PT02', 'PT03', 'PT04', 'PT05', 'PT06', 'PT07', 'PT08'];
+const CAT_MAX = 10 * 1024 * 1024;
+let catImages = [], catProductId = null, catTarget = null;
+
+async function loadCatalog(productId) {
+  catProductId = productId; catImages = [];
+  renderCatalog();
+  try {
+    const r = await api('listImages', null, '&product_id=' + productId);
+    if (catProductId === productId) { catImages = r.images; renderCatalog(); }
+  } catch (err) { toast(err.message, true); }
+}
+
+function renderCatalog(busy = []) {
+  $('catGrid').innerHTML = CAT_SLOTS.map(slot => {
+    const im = catImages.find(i => i.slot === slot);
+    const low = im && im.width && im.height && Math.max(im.width, im.height) < 1000;
+    const info = im ? `${im.width || '?'}×${im.height || '?'} · ${(im.bytes / 1048576).toFixed(1)} MB` : 'Click to add';
+    return `<div class="cat-slot${im ? ' has' : ''}${busy.includes(slot) ? ' busy' : ''}" data-slot="${slot}" title="${esc(slot + ' — ' + info + (low ? ' — under 1000px, Amazon may reject' : ''))}">
+      ${im ? `<img src="${esc(im.url)}" alt="${slot}" loading="lazy"><button type="button" class="del" data-imgdel="${im.id}" title="Remove">✕</button>` : '+'}
+      <span class="tag${low ? ' low' : ''}">${slot}</span></div>`;
+  }).join('');
+}
+
+// Image size (px) without uploading — Amazon wants 1000px+ on the longest side
+function imageSize(file) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(img.src); };
+    img.onerror = () => resolve({ w: 0, h: 0 });
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+async function uploadCatalogImage(productId, slot, file) {
+  if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error(file.name + ': use JPEG or PNG');
+  if (file.size > CAT_MAX) throw new Error(file.name + ': over 10 MB');
+  const { w, h } = await imageSize(file);
+  const q = `&product_id=${productId}&slot=${slot}&w=${w}&h=${h}&filename=${encodeURIComponent(file.name)}`;
+  let res;
+  try {
+    res = await fetch(API + '?action=uploadImage' + q, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': file.type }, body: file,
+    });
+  } catch (e) { throw new Error('Cannot reach server — check internet'); }
+  const data = await res.json().catch(() => ({ ok: false, error: 'Bad server response' }));
+  if (res.status === 401) logoutLocal();
+  if (!data.ok) throw new Error(data.error || 'Upload failed');
+  return data;
+}
+
+async function uploadToSlots(pairs) {
+  const pid = catProductId;
+  renderCatalog(pairs.map(p => p.slot));
+  let done = 0;
+  for (const { slot, file } of pairs) {
+    try { await uploadCatalogImage(pid, slot, file); done++; }
+    catch (err) { toast(err.message, true); }
+  }
+  if (done) toast(`${done} photo${done > 1 ? 's' : ''} saved`);
+  if (catProductId === pid) loadCatalog(pid);
+}
+
+$('catGrid').addEventListener('click', async e => {
+  const del = e.target.closest('[data-imgdel]');
+  if (del) {
+    e.stopPropagation();
+    if (!confirm('Remove this photo?')) return;
+    try { await api('deleteImage', { id: Number(del.dataset.imgdel) }); toast('Photo removed'); loadCatalog(catProductId); }
+    catch (err) { toast(err.message, true); }
+    return;
+  }
+  const tile = e.target.closest('.cat-slot');
+  if (!tile) return;
+  catTarget = tile.dataset.slot;
+  $('catOne').value = '';
+  $('catOne').click();
+});
+$('catOne').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (file && catTarget) uploadToSlots([{ slot: catTarget, file }]);
+});
+$('catMulti').addEventListener('change', e => {
+  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  e.target.value = '';
+  const free = CAT_SLOTS.filter(s => !catImages.some(i => i.slot === s));
+  if (files.length > free.length) toast(`Only ${free.length} empty slot(s) — extra files skipped`, true);
+  const pairs = files.slice(0, free.length).map((file, i) => ({ slot: free[i], file }));
+  if (pairs.length) uploadToSlots(pairs);
 });
 
 // ---- stock movement modal ----
