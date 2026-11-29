@@ -113,19 +113,18 @@ tr:last-child td{border-bottom:none}
 .img-pick .prev{width:72px;height:72px;border-radius:8px;background:var(--surface2);border:1px solid var(--line);overflow:hidden;flex-shrink:0;display:grid;place-items:center;font-size:11px;color:var(--muted)}
 .img-pick .prev img{width:100%;height:100%;object-fit:cover}
 .hint{font-size:13px;color:var(--muted);margin-top:6px}
-/* ---- catalog photos (Amazon slots) ---- */
-.cat-wrap{margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
-.cat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.cat-head h3{margin:0;font-size:15px;font-family:var(--sans);font-weight:500}
-.cat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px}
-.cat-slot{position:relative;aspect-ratio:1;border-radius:8px;background:var(--surface2);border:1px dashed var(--line);overflow:hidden;cursor:pointer;display:grid;place-items:center;font-size:11px;color:var(--muted)}
-.cat-slot:hover{border-color:var(--accent)}
-.cat-slot.has{border-style:solid;background:#fff}
-.cat-slot img{width:100%;height:100%;object-fit:contain}
-.cat-slot .tag{position:absolute;left:4px;top:4px;background:rgba(30,11,16,.85);color:var(--text);border-radius:4px;padding:0 5px;font-size:10px;line-height:16px}
-.cat-slot .tag.low{background:var(--warn);color:var(--bg)}
-.cat-slot .del{position:absolute;right:3px;top:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(30,11,16,.85);color:var(--bad);font-size:12px;line-height:20px;padding:0;cursor:pointer}
-.cat-slot.busy::after{content:'Uploading…';position:absolute;inset:0;display:grid;place-items:center;background:rgba(30,11,16,.75);color:var(--text)}
+/* ---- listing editor ---- */
+.modal.wide{max-width:820px}
+.lm-sec{margin-top:16px;padding-top:10px;border-top:1px solid var(--line)}
+.lm-sec h3{margin:0 0 2px;font-size:15px;font-family:var(--sans);font-weight:500}
+.lm-cnt{float:right;font-size:12px;color:var(--muted)}
+.lm-cnt.over{color:var(--bad)}
+.lm-fixed{font-size:13px;color:var(--muted);background:var(--surface2);border-radius:8px;padding:8px 10px;margin-top:10px}
+.lm-var{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+.lm-var td{padding:4px 4px;vertical-align:middle}
+.lm-var td:first-child{white-space:nowrap;color:var(--muted);width:1%}
+.lm-prev{white-space:pre-wrap;font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:260px;overflow:auto;margin-top:8px}
+textarea{resize:vertical;font-family:inherit;color:inherit}
 
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--surface2);border:1px solid var(--accent);padding:10px 18px;border-radius:10px;z-index:99;font-size:14px}
 .toast.err{border-color:var(--bad);color:var(--bad)}
@@ -385,19 +384,64 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
     </div>
     <div id="pmOpeningWrap"><label>Opening stock (qty on hand now)</label><input id="pmOpening" type="number" min="0" value="0"></div>
     <label class="check"><input type="checkbox" id="pmActive" checked> Active</label>
-    <div class="cat-wrap hidden" id="catWrap">
-      <div class="cat-head">
-        <h3>Catalog photos (Amazon)</h3>
-        <label class="btn sm" style="margin:0;color:var(--text)">Add several…<input type="file" id="catMulti" accept="image/jpeg,image/png" multiple hidden></label>
-      </div>
-      <div class="hint" style="margin-top:4px">Full size, saved as-is. MAIN = white background. "Add several" fills empty slots in file-name order (01, 02…). Saved instantly — no need to press Save.</div>
-      <div class="cat-grid" id="catGrid"></div>
-      <input type="file" id="catOne" accept="image/jpeg,image/png" hidden>
-    </div>
     <div class="foot">
       <button type="button" class="btn danger hidden" id="pmDelete" style="margin-right:auto">Delete</button>
+      <button type="button" class="btn hidden" id="pmListing" title="Title, bullets, description and attributes for Amazon / Flipkart">Listing…</button>
       <button type="button" class="btn" data-close>Cancel</button>
       <button class="btn primary">Save</button>
+    </div>
+  </form>
+</div>
+
+<div class="modal-bg hidden" id="listingModal">
+  <form class="modal wide" id="listingForm">
+    <h2>Listing — <span id="lmParent"></span></h2>
+    <div class="hint" style="margin-top:0">One listing for all colours of this product. Write <b>{colour}</b> wherever the colour should appear — it becomes Gold, Silver… per SKU.</div>
+    <div class="lm-fixed" id="lmFixed"></div>
+
+    <div class="lm-sec">
+      <h3>Title</h3>
+      <label>Common title <span class="lm-cnt" data-for="lmTitle" data-max="200"></span></label><input id="lmTitle" placeholder="MNS Collections {colour} Plated Bow Stud Earrings for Women &amp; Girls">
+      <div class="row">
+        <div><label>Amazon title (optional) <span class="lm-cnt" data-for="lmAmzTitle" data-max="200"></span></label><input id="lmAmzTitle"></div>
+        <div><label>Flipkart title (optional) <span class="lm-cnt" data-for="lmFkTitle" data-max="150"></span></label><input id="lmFkTitle"></div>
+      </div>
+    </div>
+
+    <div class="lm-sec">
+      <h3>Bullet points (Amazon key features / Flipkart highlights)</h3>
+      <div id="lmBullets"></div>
+    </div>
+
+    <div class="lm-sec">
+      <h3>Description</h3>
+      <label>Common description <span class="lm-cnt" data-for="lmDesc" data-max="2000"></span></label><textarea id="lmDesc" rows="5"></textarea>
+      <details style="margin-top:8px"><summary class="muted" style="cursor:pointer;font-size:13px">Channel-specific description (optional)</summary>
+        <label>Amazon description <span class="lm-cnt" data-for="lmAmzDesc" data-max="2000"></span></label><textarea id="lmAmzDesc" rows="4"></textarea>
+        <label>Flipkart description <span class="lm-cnt" data-for="lmFkDesc" data-max="2000"></span></label><textarea id="lmFkDesc" rows="4"></textarea>
+      </details>
+      <label>Search keywords (Amazon back-end, space separated) <span class="lm-cnt" data-for="lmKeys" data-max="250"></span></label><input id="lmKeys">
+    </div>
+
+    <div class="lm-sec">
+      <h3>Attributes</h3>
+      <div class="row3" id="lmAttrs"></div>
+    </div>
+
+    <div class="lm-sec">
+      <h3>Per colour</h3>
+      <div class="hint" style="margin-top:0">Colour comes from the SKU. Title here replaces the common title for that SKU only — leave blank normally.</div>
+      <table class="lm-var" id="lmVars"></table>
+    </div>
+
+    <div class="lm-sec">
+      <h3>Preview <select id="lmPrevSku" style="width:auto;display:inline-block;margin-left:8px;padding:3px 8px"></select></h3>
+      <div class="lm-prev" id="lmPrev"></div>
+    </div>
+
+    <div class="foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button class="btn primary">Save listing</button>
     </div>
   </form>
 </div>
@@ -777,11 +821,10 @@ function openProduct(p) {
   $('pmOpening').value = 0;
   $('pmOpeningWrap').classList.toggle('hidden', !isNew);
   $('pmDelete').classList.toggle('hidden', isNew);
+  $('pmListing').classList.toggle('hidden', isNew);
   $('pmFile').value = '';
   setPmImage(p.image || null);
   pmVarNote();
-  $('catWrap').classList.toggle('hidden', isNew);
-  if (!isNew) loadCatalog(p.id);
   $('productModal').classList.remove('hidden');
   $('pmSku').focus();
 }
@@ -840,96 +883,111 @@ $('pmDelete').addEventListener('click', async () => {
   } catch (err) { toast(err.message, true); }
 });
 
-// ---- catalog photos (full size, stored in R2, public URLs for Amazon) ----
-const CAT_SLOTS = ['MAIN', 'PT01', 'PT02', 'PT03', 'PT04', 'PT05', 'PT06', 'PT07', 'PT08'];
-const CAT_MAX = 10 * 1024 * 1024;
-let catImages = [], catProductId = null, catTarget = null;
+// ---- listing editor (shared per parent SKU, {colour} filled per variant) ----
+const LM_FIXED = { brand: 'MNS Collections', hsn: '7117', gst: '3%', amazon_tax_code: 'A_GEN_JEWELLERY', country_of_origin: 'India' };
+const LM_ATTRS = [
+  ['product_type', 'Amazon product type', 'EARRING'], ['jewellery_type', 'Type', 'Stud earrings'],
+  ['material', 'Material', 'Alloy'], ['base_metal', 'Base metal', 'Brass'], ['plating', 'Plating', '{colour}-plated'],
+  ['stone', 'Stone', 'Cubic zirconia'], ['closure', 'Closure', 'Push back'], ['occasion', 'Occasion', 'Party, Daily wear'],
+  ['style', 'Style', 'Minimal'], ['target_audience', 'For', 'Women, Girls'], ['size', 'Size', '1.2 cm x 1.5 cm'],
+  ['weight_g', 'Weight (g, pair)', '3'], ['pack_contents', 'In the box', '1 pair of earrings'],
+  ['care', 'Care', 'Keep away from water and perfume'], ['warranty', 'Warranty', 'No warranty'],
+];
+let lmParent = '', lmSkus = [];
 
-async function loadCatalog(productId) {
-  catProductId = productId; catImages = [];
-  renderCatalog();
-  try {
-    const r = await api('listImages', null, '&product_id=' + productId);
-    if (catProductId === productId) { catImages = r.images; renderCatalog(); }
-  } catch (err) { toast(err.message, true); }
-}
+$('lmAttrs').innerHTML = LM_ATTRS.map(([k, l, ph]) => `<div><label>${esc(l)}</label><input data-attr="${k}" placeholder="${esc(ph)}"></div>`).join('');
+$('lmBullets').innerHTML = [1, 2, 3, 4, 5].map(i => `<label>Bullet ${i} <span class="lm-cnt" data-for="lmB${i}" data-max="255"></span></label><input id="lmB${i}">`).join('');
+$('lmFixed').textContent = `Fixed for all MNS products: Brand ${LM_FIXED.brand} · HSN ${LM_FIXED.hsn} · GST ${LM_FIXED.gst} · Amazon tax code ${LM_FIXED.amazon_tax_code} · Made in ${LM_FIXED.country_of_origin}`;
 
-function renderCatalog(busy = []) {
-  $('catGrid').innerHTML = CAT_SLOTS.map(slot => {
-    const im = catImages.find(i => i.slot === slot);
-    const low = im && im.width && im.height && Math.max(im.width, im.height) < 1000;
-    const info = im ? `${im.width || '?'}×${im.height || '?'} · ${(im.bytes / 1048576).toFixed(1)} MB` : 'Click to add';
-    return `<div class="cat-slot${im ? ' has' : ''}${busy.includes(slot) ? ' busy' : ''}" data-slot="${slot}" title="${esc(slot + ' — ' + info + (low ? ' — under 1000px, Amazon may reject' : ''))}">
-      ${im ? `<img src="${esc(im.url)}" alt="${slot}" loading="lazy"><button type="button" class="del" data-imgdel="${im.id}" title="Remove">✕</button>` : '+'}
-      <span class="tag${low ? ' low' : ''}">${slot}</span></div>`;
-  }).join('');
-}
-
-// Image size (px) without uploading — Amazon wants 1000px+ on the longest side
-function imageSize(file) {
-  return new Promise(resolve => {
-    const img = new Image();
-    img.onload = () => { resolve({ w: img.naturalWidth, h: img.naturalHeight }); URL.revokeObjectURL(img.src); };
-    img.onerror = () => resolve({ w: 0, h: 0 });
-    img.src = URL.createObjectURL(file);
+function lmCounters() {
+  document.querySelectorAll('#listingForm .lm-cnt').forEach(c => {
+    const n = $(c.dataset.for).value.length, max = Number(c.dataset.max);
+    c.textContent = n ? `${n}/${max}` : '';
+    c.classList.toggle('over', n > max);
   });
 }
 
-async function uploadCatalogImage(productId, slot, file) {
-  if (!/^image\/(jpeg|png)$/.test(file.type)) throw new Error(file.name + ': use JPEG or PNG');
-  if (file.size > CAT_MAX) throw new Error(file.name + ': over 10 MB');
-  const { w, h } = await imageSize(file);
-  const q = `&product_id=${productId}&slot=${slot}&w=${w}&h=${h}&filename=${encodeURIComponent(file.name)}`;
-  let res;
+function lmCollect() {
+  const d = {
+    title: $('lmTitle').value.trim(), amazon_title: $('lmAmzTitle').value.trim(), flipkart_title: $('lmFkTitle').value.trim(),
+    bullets: [1, 2, 3, 4, 5].map(i => $('lmB' + i).value.trim()).filter(Boolean),
+    description: $('lmDesc').value.trim(), amazon_description: $('lmAmzDesc').value.trim(), flipkart_description: $('lmFkDesc').value.trim(),
+    search_keywords: $('lmKeys').value.trim(), variants: {},
+  };
+  document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => { if (i.value.trim()) d[i.dataset.attr] = i.value.trim(); });
+  document.querySelectorAll('#lmVars [data-vsku]').forEach(i => {
+    const v = d.variants[i.dataset.vsku] || (d.variants[i.dataset.vsku] = {});
+    if (i.value.trim()) v[i.dataset.vf] = i.value.trim();
+  });
+  for (const k of Object.keys(d.variants)) if (!Object.keys(d.variants[k]).length) delete d.variants[k];
+  return d;
+}
+
+// Same rules as the worker's resolveListing, so the preview matches what Amazon/Flipkart will get
+function lmResolve(d, sku) {
+  const v = (d.variants || {})[sku] || {};
+  const colour = v.colour || skuParts(sku).label || '';
+  const f = t => String(t || '').replace(/\{colour\}/gi, colour).replace(/[ \t]{2,}/g, ' ').trim();
+  const p = products.find(x => x.sku === sku) || {};
+  const title = f(v.title || d.title || p.name);
+  return [
+    `SKU: ${sku}   Colour: ${colour || '—'}`,
+    `Amazon title: ${f(v.title || d.amazon_title || d.title || p.name)}`,
+    `Flipkart title: ${f(v.title || d.flipkart_title || d.title || p.name)}`,
+    '', 'Bullets:', ...(d.bullets || []).map(b => '• ' + f(b)),
+    '', 'Description:', f(d.amazon_description || d.description) || '—',
+    '', 'Attributes:', ...LM_ATTRS.filter(([k]) => d[k]).map(([k, l]) => `${l}: ${f(d[k])}`),
+    '', `Price: sell ${inr2(p.sell_price)} · MRP ${inr2(p.mrp)} · stock ${p.stock ?? '—'}`,
+  ].join('\n');
+}
+
+function lmPreview() {
+  lmCounters();
+  const sku = $('lmPrevSku').value;
+  $('lmPrev').textContent = sku ? lmResolve(lmCollect(), sku) : '';
+}
+
+async function openListing() {
+  const sku = $('pmSku').value.trim().toUpperCase();
+  if (!sku) return toast('Save the product first', true);
+  lmParent = skuParts(sku).parent;
   try {
-    res = await fetch(API + '?action=uploadImage' + q, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': file.type }, body: file,
-    });
-  } catch (e) { throw new Error('Cannot reach server — check internet'); }
-  const data = await res.json().catch(() => ({ ok: false, error: 'Bad server response' }));
-  if (res.status === 401) logoutLocal();
-  if (!data.ok) throw new Error(data.error || 'Upload failed');
-  return data;
+    const r = await api('getListing', null, '&parent=' + encodeURIComponent(lmParent));
+    const d = r.data || {};
+    lmSkus = r.skus.map(x => x.sku);
+    if (!lmSkus.length) lmSkus = [sku];
+    $('lmParent').textContent = lmParent;
+    $('lmTitle').value = d.title || '';
+    $('lmAmzTitle').value = d.amazon_title || ''; $('lmFkTitle').value = d.flipkart_title || '';
+    [1, 2, 3, 4, 5].forEach(i => $('lmB' + i).value = (d.bullets || [])[i - 1] || '');
+    $('lmDesc').value = d.description || ''; $('lmAmzDesc').value = d.amazon_description || ''; $('lmFkDesc').value = d.flipkart_description || '';
+    $('lmKeys').value = d.search_keywords || '';
+    document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => i.value = d[i.dataset.attr] || '');
+    $('lmVars').innerHTML = lmSkus.map(s => {
+      const v = (d.variants || {})[s] || {};
+      return `<tr><td>${esc(s)}</td>
+        <td style="width:22%"><input data-vsku="${esc(s)}" data-vf="colour" value="${esc(v.colour || '')}" placeholder="${esc(skuParts(s).label || 'Colour')}"></td>
+        <td><input data-vsku="${esc(s)}" data-vf="title" value="${esc(v.title || '')}" placeholder="Title override (optional)"></td></tr>`;
+    }).join('');
+    $('lmPrevSku').innerHTML = lmSkus.map(s => `<option${s === sku ? ' selected' : ''}>${esc(s)}</option>`).join('');
+    closeModals();
+    $('listingModal').classList.remove('hidden');
+    lmPreview();
+    $('lmTitle').focus();
+  } catch (err) { toast(err.message, true); }
 }
 
-async function uploadToSlots(pairs) {
-  const pid = catProductId;
-  renderCatalog(pairs.map(p => p.slot));
-  let done = 0;
-  for (const { slot, file } of pairs) {
-    try { await uploadCatalogImage(pid, slot, file); done++; }
-    catch (err) { toast(err.message, true); }
-  }
-  if (done) toast(`${done} photo${done > 1 ? 's' : ''} saved`);
-  if (catProductId === pid) loadCatalog(pid);
-}
-
-$('catGrid').addEventListener('click', async e => {
-  const del = e.target.closest('[data-imgdel]');
-  if (del) {
-    e.stopPropagation();
-    if (!confirm('Remove this photo?')) return;
-    try { await api('deleteImage', { id: Number(del.dataset.imgdel) }); toast('Photo removed'); loadCatalog(catProductId); }
-    catch (err) { toast(err.message, true); }
-    return;
-  }
-  const tile = e.target.closest('.cat-slot');
-  if (!tile) return;
-  catTarget = tile.dataset.slot;
-  $('catOne').value = '';
-  $('catOne').click();
-});
-$('catOne').addEventListener('change', e => {
-  const file = e.target.files[0];
-  if (file && catTarget) uploadToSlots([{ slot: catTarget, file }]);
-});
-$('catMulti').addEventListener('change', e => {
-  const files = [...e.target.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  e.target.value = '';
-  const free = CAT_SLOTS.filter(s => !catImages.some(i => i.slot === s));
-  if (files.length > free.length) toast(`Only ${free.length} empty slot(s) — extra files skipped`, true);
-  const pairs = files.slice(0, free.length).map((file, i) => ({ slot: free[i], file }));
-  if (pairs.length) uploadToSlots(pairs);
+$('pmListing').addEventListener('click', openListing);
+$('listingForm').addEventListener('input', lmPreview);
+$('lmPrevSku').addEventListener('change', lmPreview);
+$('listingForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const over = [...document.querySelectorAll('#listingForm .lm-cnt.over')];
+  if (over.length && !confirm('Some fields are over the marketplace limit and may be cut or rejected. Save anyway?')) return;
+  try {
+    await api('saveListing', { parent: lmParent, data: lmCollect() });
+    closeModals(); toast('Listing saved for ' + lmParent);
+  } catch (err) { toast(err.message, true); }
 });
 
 // ---- stock movement modal ----

@@ -47,15 +47,5 @@ jobs:
           echo "D1 database id: $ID"
           sed -i "s/__D1_ID__/$ID/" wrangler.toml
 
-      # Creates the R2 bucket for catalog images on the first run (token needs R2 Edit permission)
-      - name: Ensure R2 bucket exists
-        run: |
-          if wrangler r2 bucket info mns-catalog >/dev/null 2>&1; then
-            echo "R2 bucket mns-catalog already exists"
-          else
-            echo "Creating R2 bucket mns-catalog..."
-            wrangler r2 bucket create mns-catalog
-          fi
-
       - name: Deploy worker
         run: wrangler deploy
