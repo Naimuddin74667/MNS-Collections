@@ -140,11 +140,11 @@ textarea{resize:vertical;font-family:inherit;color:inherit}
   .card .img{aspect-ratio:16/9}
 }
 /* ---- colour variants ---- */
-.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px}
-.chips .chip{min-width:0}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 10px}
+.chips .chip{min-width:0;gap:4px;padding:3px 7px 3px 5px;font-size:12px}
+.chips .chip i{width:10px;height:10px}
 .chips .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chips .chip b{margin-left:auto}
-.chips .chip.combo{grid-column:1/-1}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:3px 10px 3px 6px;font-size:13px;cursor:pointer;color:var(--muted)}
 .chip:hover{border-color:var(--accent)}
 .chip.on{border-color:var(--accent);color:var(--text);background:var(--surface2)}
