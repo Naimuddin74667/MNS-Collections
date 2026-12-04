@@ -147,6 +147,24 @@ async function productStock(db, productId) {
   return r.stock;
 }
 
+// ---------- combos ----------
+// A combo (ER-001-COMBO) holds no stock of its own: it is one piece of each colour variant (ER-001-GLD + ER-001-SLV),
+// so its stock is the lowest stock among those colours, and selling one takes one of each.
+const isComboSku = sku => /-COMBO$/i.test(String(sku || ''));
+const comboBase = sku => String(sku || '').toUpperCase().replace(/-COMBO$/, '');
+function applyComboStock(rows) {
+  const byBase = {};
+  rows.forEach(r => { if (!isComboSku(r.sku) && r.active) { const b = skuParts(r.sku).parent; (byBase[b] = byBase[b] || []).push(r.stock); } });
+  rows.forEach(r => { if (isComboSku(r.sku)) { const s = byBase[comboBase(r.sku)] || []; r.stock = s.length ? Math.max(0, Math.min(...s)) : 0; r.combo = 1; } });
+  return rows;
+}
+async function comboParts(db, sku) {
+  const base = comboBase(sku);
+  const { results } = await db.prepare(`SELECT p.id, p.sku, COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock
+    FROM products p WHERE p.active = 1 AND p.sku LIKE ? ORDER BY p.sku`).bind(base + '-%').all();
+  return results.filter(r => !isComboSku(r.sku) && skuParts(r.sku).parent === base);
+}
+
 // ---------- public actions ----------
 async function setupStatus(db) {
   const r = await db.prepare('SELECT COUNT(*) AS n FROM users').first();
@@ -181,7 +199,7 @@ async function listProducts(db) {
     SELECT p.*, COALESCE(SUM(m.delta),0) AS stock
     FROM products p LEFT JOIN movements m ON m.product_id = p.id
     GROUP BY p.id ORDER BY p.active DESC, p.sku`).all();
-  return json({ ok: true, products: results, channels: CHANNELS });
+  return json({ ok: true, products: applyComboStock(results), channels: CHANNELS });
 }
 
 async function saveProduct(db, body) {
@@ -231,12 +249,13 @@ async function listMovements(db, url) {
 }
 
 async function addMovement(db, body, user) {
-  const product = await db.prepare('SELECT id, cost_price FROM products WHERE id = ?').bind(body.product_id).first();
+  const product = await db.prepare('SELECT id, sku, cost_price FROM products WHERE id = ?').bind(body.product_id).first();
   if (!product) return fail('Product not found');
   const type = body.type;
   const qty = Math.round(num(body.qty));
   if (!['in', 'out', 'adjust'].includes(type)) return fail('Type must be in, out or adjust');
   if (qty === 0 || (type !== 'adjust' && qty < 0)) return fail('Enter a valid quantity');
+  if (isComboSku(product.sku)) return comboSale(db, body, user, product, type, qty);
 
   let delta = type === 'out' ? -qty : qty;
   const stock = await productStock(db, product.id);
@@ -253,6 +272,22 @@ async function addMovement(db, body, user) {
     await db.prepare("UPDATE products SET cost_price=?, updated_at=datetime('now') WHERE id=?").bind(unitPrice, product.id).run();
   }
   return json({ ok: true, stock: stock + delta });
+}
+
+// Selling a combo records a sale of each colour variant, splitting the combo price between them
+async function comboSale(db, body, user, product, type, qty) {
+  if (type !== 'out') return fail('A combo has no stock of its own. Add or adjust stock on its colours instead.');
+  const parts = await comboParts(db, product.sku);
+  if (!parts.length) return fail('No active colour variants found for this combo');
+  const short = parts.filter(p => p.stock < qty);
+  if (short.length) return fail('Not enough stock: ' + short.map(p => `${p.sku} has ${p.stock}`).join(', '));
+  const channel = CHANNELS.includes(body.channel) ? body.channel : 'Other';
+  const unitPrice = Math.round(num(body.unit_price) / parts.length * 100) / 100;
+  const moveDate = /^\d{4}-\d{2}-\d{2}$/.test(body.move_date || '') ? body.move_date : today();
+  const note = text(('Combo ' + product.sku + ' ' + (body.note || '')).trim());
+  await db.batch(parts.map(p => db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
+    VALUES (?,?,?,?,?,?,?,?)`).bind(p.id, 'out', -qty, channel, unitPrice, note, moveDate, user.username)));
+  return json({ ok: true, stock: Math.min(...parts.map(p => p.stock - qty)) });
 }
 
 async function deleteMovement(db, body) {
@@ -372,6 +407,7 @@ async function getListing(db, url) {
   const p = await db.prepare(`SELECT p.*, COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock
     FROM products p WHERE p.sku = ?`).bind(sku).first();
   if (!p) return fail('SKU not found');
+  if (isComboSku(p.sku)) { const parts = await comboParts(db, p.sku); p.stock = parts.length ? Math.max(0, Math.min(...parts.map(x => x.stock))) : 0; }
   return json({ ok: true, listing: resolveListing(p, await loadListingRaw(db, skuParts(sku).parent)) });
 }
 
@@ -394,7 +430,7 @@ async function exportCatalog(db) {
     db.prepare('SELECT parent, data FROM listings').all(),
   ]);
   const raw = Object.fromEntries(rows.map(r => { try { return [r.parent, JSON.parse(r.data)]; } catch (e) { return [r.parent, null]; } }));
-  const listings = prods.map(p => resolveListing(p, raw[skuParts(p.sku).parent] || null));
+  const listings = applyComboStock(prods).map(p => resolveListing(p, raw[skuParts(p.sku).parent] || null));
   return json({ ok: true, count: listings.length, listings });
 }
 

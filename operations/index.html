@@ -673,9 +673,10 @@ function fillFilters() {
 // ===================== DASHBOARD =====================
 function renderDashboard() {
   const active = products.filter(p => p.active);
-  const units = active.reduce((s, p) => s + Math.max(0, p.stock), 0);
-  const costValue = active.reduce((s, p) => s + Math.max(0, p.stock) * p.cost_price, 0);
-  const sellValue = active.reduce((s, p) => s + Math.max(0, p.stock) * p.sell_price, 0);
+  const own = active.filter(p => !skuParts(p.sku).combo); // combo stock is drawn from its colours: don't count it twice
+  const units = own.reduce((s, p) => s + Math.max(0, p.stock), 0);
+  const costValue = own.reduce((s, p) => s + Math.max(0, p.stock) * p.cost_price, 0);
+  const sellValue = own.reduce((s, p) => s + Math.max(0, p.stock) * p.sell_price, 0);
   const low = active.filter(p => stockClass(p)).sort((a, b) => a.stock - b.stock);
 
   // Sales in the last 30 days (stock-out entries, excluding Damage)
@@ -721,7 +722,7 @@ function renderDashboard() {
     <tr><th>Parent SKU</th><th>Product</th><th>Colours</th><th class="right">Total stock</th><th class="right">Sold, 30 days</th></tr>
     ${fams.map(f => `<tr><td>${esc(f.parent)}</td><td>${esc(f.name)}</td>
       <td>${f.items.map(v => { const s = skuParts(v.sku); return `<span class="chip" style="cursor:default;margin:2px 4px 2px 0"><i style="background:${esc(s.swatch || 'var(--muted)')}"></i>${esc(s.label || '—')} <b>${v.stock}</b></span>`; }).join('')}</td>
-      <td class="right">${f.items.reduce((s, v) => s + v.stock, 0)}</td>
+      <td class="right">${f.items.filter(v => !skuParts(v.sku).combo).reduce((s, v) => s + v.stock, 0)}</td>
       <td class="right">${f.items.reduce((s, v) => s + (sold[v.id] || 0), 0)}</td></tr>`).join('')}
   </table>` : '<p class="muted">No products yet.</p>';
 
@@ -759,12 +760,15 @@ function renderProducts() {
   $('productGrid').innerHTML = list.length ? groupFamilies(list).map(f => {
     const multi = f.items.length > 1;
     const p = (multi && f.items.find(x => x.id === famSel[f.parent])) || f.items[0];
-    const total = f.items.reduce((s, x) => s + x.stock, 0);
+    // Combo stock is drawn from its colours, so the total counts colours only; the combo photo is the card photo
+    const total = f.items.filter(x => !skuParts(x.sku).combo).reduce((s, x) => s + x.stock, 0);
+    const photo = (f.items.find(x => skuParts(x.sku).combo && x.image) || p).image;
+    const isCombo = !!skuParts(p.sku).combo;
     const chips = multi ? `<div class="chips">${f.items.map(v => { const s = skuParts(v.sku);
       return `<button type="button" class="chip ${v.id === p.id ? 'on' : ''} ${v.stock <= 0 ? 'zero' : ''}" data-chip="${v.id}" data-fam="${esc(f.parent)}" title="${esc(v.sku)}"><i style="background:${esc(s.swatch)}"></i>${esc(s.label || v.sku)} <b>${v.stock}</b></button>`; }).join('')}</div>` : '';
     return `
     <div class="card ${p.active ? '' : 'inactive'}" data-card="${p.id}" style="cursor:pointer" title="Click to edit ${esc(p.sku)}">
-      <div class="img">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : 'No photo'}</div>
+      <div class="img">${photo ? `<img src="${esc(photo)}" alt="${esc(f.name)}" loading="lazy">` : 'No photo'}</div>
       <div class="body">
         <div class="top"><span class="sku">${esc(multi ? f.parent : p.sku)}${p.category ? ' · ' + esc(p.category) : ''}</span>
           ${multi ? `<span class="stock ${stockClass({ stock: total, low_stock_at: Math.max(...f.items.map(x => x.low_stock_at)) })}" title="All colours together">${total} total</span>`
@@ -774,9 +778,9 @@ function renderProducts() {
         <div class="prices"><span>Cost <b>${inr2(p.cost_price)}</b></span><span>Sell <b>${inr2(p.sell_price)}</b></span><span>MRP <b>${inr2(p.mrp)}</b></span></div>
       </div>
       <div class="actions">
-        <button class="btn sm in" data-act="in" data-id="${p.id}">+ In</button>
-        <button class="btn sm out" data-act="out" data-id="${p.id}">− Out</button>
-        <button class="btn sm" data-act="adjust" data-id="${p.id}" title="Correct stock count">Adjust</button>
+        <button class="btn sm in" data-act="in" data-id="${p.id}" ${isCombo ? 'disabled title="Add stock to the colours: the combo follows them"' : ''}>+ In</button>
+        <button class="btn sm out" data-act="out" data-id="${p.id}" ${isCombo ? 'title="Sells one piece of each colour"' : ''}>− Out</button>
+        <button class="btn sm" data-act="adjust" data-id="${p.id}" ${isCombo ? 'disabled title="Adjust the colours: the combo follows them"' : 'title="Correct stock count"'}>Adjust</button>
         <button class="btn sm" data-act="edit" data-id="${p.id}">Edit</button>
       </div>
     </div>`; }).join('') : '<div class="empty" style="grid-column:1/-1">No products match the filters.</div>';
@@ -1007,7 +1011,9 @@ $('listingForm').addEventListener('submit', async e => {
 function openMove(p, type) {
   const titles = { in: 'Stock in (purchase)', out: 'Stock out (sale)', adjust: 'Adjust stock' };
   $('mmTitle').textContent = titles[type];
-  $('mmProduct').textContent = `${p.sku} — ${p.name} · currently ${p.stock} in stock`;
+  $('mmProduct').textContent = skuParts(p.sku).combo
+    ? `${p.sku} — ${p.name} · ${p.stock} combos available (lowest stock among its colours). Selling one takes one of each colour.`
+    : `${p.sku} — ${p.name} · currently ${p.stock} in stock`;
   $('mmPid').value = p.id; $('mmType').value = type;
   $('mmQty').value = ''; $('mmNote').value = '';
   $('mmDate').value = todayStr();
