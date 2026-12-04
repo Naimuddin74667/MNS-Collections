@@ -25,7 +25,8 @@ const PBKDF2_ITERATIONS = 100000; // Workers' max for PBKDF2
 const CHANNELS = ['Amazon', 'Flipkart', 'Instagram', 'WhatsApp', 'Offline', 'Damage', 'Other'];
 // Same colour codes as the operations page (ER-001-GLD → Gold)
 const COLOURS = { GLD: 'Gold', SLV: 'Silver', RGD: 'Rose Gold', RG: 'Rose Gold', BLK: 'Black', WHT: 'White',
-  OXD: 'Oxidised', GRN: 'Green', RED: 'Red', BLU: 'Blue', PNK: 'Pink', MRN: 'Maroon', MLT: 'Multi' };
+  OXD: 'Oxidised', GRN: 'Green', RED: 'Red', BLU: 'Blue', PNK: 'Pink', MRN: 'Maroon', MLT: 'Multi',
+  LIM: 'Lime Green', LAV: 'Lavender', AQU: 'Aqua Blue', DGN: 'Dark Green' };
 // Fixed for every MNS product (imitation jewellery)
 const LISTING_DEFAULTS = { brand: 'MNS Collections', manufacturer: 'MNS Collections', country_of_origin: 'India',
   hsn: '7117', gst_rate: 3, amazon_tax_code: 'A_GEN_JEWELLERY' };
