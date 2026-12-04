@@ -550,8 +550,8 @@ function familyName(all) {
 function groupFamilies(list) {
   const map = new Map();
   list.forEach(p => { const k = skuParts(p.sku).group; if (!map.has(k)) map.set(k, []); map.get(k).push(p); });
-  const last = p => (skuParts(p.sku).combo ? 1 : 0); // colours first, the combo chip last
-  return [...map.entries()].map(([parent, list]) => { const items = list.slice().sort((a, b) => last(a) - last(b));
+  const first = p => (skuParts(p.sku).combo ? 0 : 1); // the combo chip first (selected by default), then the colours
+  return [...map.entries()].map(([parent, list]) => { const items = list.slice().sort((a, b) => first(a) - first(b));
     return { parent, items, name: familyName(items) }; });
 }
 const famSel = {}; // parent SKU → selected variant id on its card
@@ -760,9 +760,10 @@ function renderProducts() {
   $('productGrid').innerHTML = list.length ? groupFamilies(list).map(f => {
     const multi = f.items.length > 1;
     const p = (multi && f.items.find(x => x.id === famSel[f.parent])) || f.items[0];
-    // Combo stock is drawn from its colours, so the total counts colours only; the combo photo is the card photo
+    // Combo stock is drawn from its colours, so the total counts colours only.
+    // The card shows the selected chip's photo (the combo by default), falling back to the combo photo if it has none
     const total = f.items.filter(x => !skuParts(x.sku).combo).reduce((s, x) => s + x.stock, 0);
-    const photo = (f.items.find(x => skuParts(x.sku).combo && x.image) || p).image;
+    const photo = p.image || (f.items.find(x => skuParts(x.sku).combo && x.image) || {}).image;
     const isCombo = !!skuParts(p.sku).combo;
     const chips = multi ? `<div class="chips">${f.items.map(v => { const s = skuParts(v.sku);
       return `<button type="button" class="chip ${v.id === p.id ? 'on' : ''} ${v.stock <= 0 ? 'zero' : ''}" data-chip="${v.id}" data-fam="${esc(f.parent)}" title="${esc(v.sku)}"><i style="background:${esc(s.swatch)}"></i>${esc(s.label || v.sku)} <b>${v.stock}</b></button>`; }).join('')}</div>` : '';
