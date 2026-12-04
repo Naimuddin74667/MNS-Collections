@@ -140,7 +140,11 @@ textarea{resize:vertical;font-family:inherit;color:inherit}
   .card .img{aspect-ratio:16/9}
 }
 /* ---- colour variants ---- */
-.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 10px}
+.chips .chip{min-width:0}
+.chips .chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips .chip b{margin-left:auto}
+.chips .chip.combo{grid-column:1/-1}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:3px 10px 3px 6px;font-size:13px;cursor:pointer;color:var(--muted)}
 .chip:hover{border-color:var(--accent)}
 .chip.on{border-color:var(--accent);color:var(--text);background:var(--surface2)}
@@ -766,7 +770,7 @@ function renderProducts() {
     const photo = p.image || (f.items.find(x => skuParts(x.sku).combo && x.image) || {}).image;
     const isCombo = !!skuParts(p.sku).combo;
     const chips = multi ? `<div class="chips">${f.items.map(v => { const s = skuParts(v.sku);
-      return `<button type="button" class="chip ${v.id === p.id ? 'on' : ''} ${v.stock <= 0 ? 'zero' : ''}" data-chip="${v.id}" data-fam="${esc(f.parent)}" title="${esc(v.sku)}"><i style="background:${esc(s.swatch)}"></i>${esc(s.label || v.sku)} <b>${v.stock}</b></button>`; }).join('')}</div>` : '';
+      return `<button type="button" class="chip ${v.id === p.id ? 'on' : ''} ${v.stock <= 0 ? 'zero' : ''} ${s.combo ? 'combo' : ''}" data-chip="${v.id}" data-fam="${esc(f.parent)}" title="${esc(v.sku)}"><i style="background:${esc(s.swatch)}"></i><span>${esc(s.label || v.sku)}</span> <b>${v.stock}</b></button>`; }).join('')}</div>` : '';
     return `
     <div class="card ${p.active ? '' : 'inactive'}" data-card="${p.id}" style="cursor:pointer" title="Click to edit ${esc(p.sku)}">
       <div class="img">${photo ? `<img src="${esc(photo)}" alt="${esc(f.name)}" loading="lazy">` : 'No photo'}</div>
