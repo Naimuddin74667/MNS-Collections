@@ -528,23 +528,31 @@ const COLOURS = {
 function skuParts(sku) {
   const parts = String(sku || '').toUpperCase().split('-');
   const last = parts[parts.length - 1];
+  // ER-001-COMBO keeps its own listing (parent ER-001-COMBO) but shows on the ER-001 card (group) as a "Combo" chip
+  if (parts.length >= 3 && last === 'COMBO')
+    return { parent: parts.join('-'), group: parts.slice(0, -1).join('-'), code: last, label: 'Combo', combo: true,
+      swatch: 'linear-gradient(90deg,#D4A63A 50%,#C9CDD2 50%)' };
   if (parts.length >= 3 && /^[A-Z]{2,4}$/.test(last)) {
-    const c = COLOURS[last];
-    return { parent: parts.slice(0, -1).join('-'), code: last, label: c ? c[0] : last, swatch: c ? c[1] : 'var(--muted)' };
+    const c = COLOURS[last], parent = parts.slice(0, -1).join('-');
+    return { parent, group: parent, code: last, label: c ? c[0] : last, swatch: c ? c[1] : 'var(--muted)' };
   }
-  return { parent: String(sku || '').toUpperCase(), code: '', label: '', swatch: '' };
+  const whole = String(sku || '').toUpperCase();
+  return { parent: whole, group: whole, code: '', label: '', swatch: '' };
 }
 // Name shared by all variants: "Gold Bow Stud Earrings" + "Silver Bow Stud Earrings" → "Bow Stud Earrings"
-function familyName(list) {
+function familyName(all) {
+  const singles = all.filter(p => !skuParts(p.sku).combo), list = singles.length ? singles : all;
   const strip = p => { const l = skuParts(p.sku).label; return l ? p.name.replace(new RegExp('\\b' + l.replace(/\s+/g, '\\s+') + '\\b', 'i'), '').replace(/\s{2,}/g, ' ').trim() : p.name; };
   const names = [...new Set(list.map(strip))];
   return names.length === 1 && names[0] ? names[0] : list[0].name;
 }
-// Group products by parent SKU, keeping the input order
+// Group products by design (parent SKU, with its -COMBO), keeping the input order
 function groupFamilies(list) {
   const map = new Map();
-  list.forEach(p => { const k = skuParts(p.sku).parent; if (!map.has(k)) map.set(k, []); map.get(k).push(p); });
-  return [...map.entries()].map(([parent, items]) => ({ parent, items, name: familyName(items) }));
+  list.forEach(p => { const k = skuParts(p.sku).group; if (!map.has(k)) map.set(k, []); map.get(k).push(p); });
+  const last = p => (skuParts(p.sku).combo ? 1 : 0); // colours first, the combo chip last
+  return [...map.entries()].map(([parent, list]) => { const items = list.slice().sort((a, b) => last(a) - last(b));
+    return { parent, items, name: familyName(items) }; });
 }
 const famSel = {}; // parent SKU → selected variant id on its card
 
@@ -1135,7 +1143,8 @@ const prMrpOf = (price, disc) => Math.ceil((price / (1 - Math.min(Math.max(disc,
 function fillPricingProducts() {
   const keep = $('prProduct').value;
   const fams = groupFamilies(products.filter(p => p.active).sort((a, b) => a.sku.localeCompare(b.sku)));
-  const famOpts = fams.filter(f => f.items.length > 1).map(f =>
+  // Colour families only: a combo is priced on its own (it holds 2 pairs)
+  const famOpts = fams.map(f => ({ ...f, items: f.items.filter(v => !skuParts(v.sku).combo) })).filter(f => f.items.length > 1).map(f =>
     `<option value="fam:${esc(f.parent)}">${esc(f.parent)} — ${esc(f.name)} (${f.items.map(v => esc(skuParts(v.sku).label)).join(' + ')})</option>`).join('');
   const skuOpts = fams.flatMap(f => f.items).map(p => `<option value="${p.id}">${esc(p.sku)} — ${esc(p.name)}</option>`).join('');
   $('prProduct').innerHTML = '<option value="">Custom</option>' +
