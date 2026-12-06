@@ -974,9 +974,28 @@ const OWN_KEYS = ['item_name', 'bullet_point', 'product_description', 'generic_k
   'list_price', 'parentage_level', 'skip_offer', 'variation_theme'];
 const DROP_KEYS = /^(main_product_image_locator|other_product_image_locator_\d+|swatch_product_image_locator|merchant_suggested_asin|externally_assigned_product_identifier)$/;
 
-function buildAttrs(tpl, d, tplBase, base) {
+// Fields that describe the template's own product (an earring) — dropped when listing a different product type
+const TYPE_KEYS = ['back_finding', 'earring_design', 'item_type_name', 'recommended_browse_nodes', 'theme', 'item_dimensions', 'item_weight',
+  'gem_type', 'stones', 'material', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
+const splitList = v => String(v || '').split(/[,/]+/).map(x => x.trim()).filter(Boolean);
+function typeAttrs(a, d, fix) {
+  for (const k of TYPE_KEYS) delete a[k];
+  const raw = (d.role === 'combo' && fix.comboRaw) || fix.raw || {}, M = SP_MARKETPLACE;
+  const kind = { BRACELET: 'Bracelet', NECKLACE: 'Necklace', RING: 'Ring', ANKLET: 'Anklet', EARRING: 'Earrings' }[fix.productType] || fix.productType;
+  a.item_type_name = TEXT(kind);
+  const mats = splitList(raw.material); if (mats.length) a.material = mats.map(m => TEXT(m)[0]);
+  if (raw.closure && fix.productType === 'BRACELET') a.clasp_type = TEXT(raw.closure);
+  const w = Number(raw.weight_g); if (w > 0) a.item_weight = [{ value: w, unit: 'grams', marketplace_id: M }];
+  const n = (String(raw.pack_contents || '').match(/^\s*(\d+)/) || [])[1]; if (n && Number(n) > 1) a.number_of_items = [{ value: Number(n), marketplace_id: M }];
+  if (raw.stone) a.stones = [{ id: 1, type: { value: raw.stone, language_tag: 'en_IN' }, creation_method: { value: 'Simulated', language_tag: 'en_IN' }, treatment_method: { value: 'Not Treated', language_tag: 'en_IN' }, marketplace_id: M }];
+  a.size = TEXT('Free Size');
+}
+
+function buildAttrs(tpl, d, tplBase, base, fix) {
   const a = clone(tpl.attributes || {});
   for (const k of Object.keys(a)) if (DROP_KEYS.test(k)) delete a[k];
+  if (fix && !d.parent) typeAttrs(a, d, fix);
+  if (fix && d.parent) for (const k of TYPE_KEYS) delete a[k];
   a.item_name = TEXT(d.title);
   if (d.bullets && d.bullets.length) a.bullet_point = d.bullets.map(b => TEXT(b)[0]); else delete a.bullet_point;
   if (d.description) a.product_description = TEXT(d.description); else delete a.product_description;
@@ -1025,7 +1044,9 @@ async function amzListFamily(env, db, body, user) {
   const tplSingleSku = (tplProds.find(p => !isComboSku(p.sku) && skuParts(p.sku).parent === tplBase) || {}).sku;
   const [tParent, tCombo, tSingle] = await Promise.all([tplBase, tplBase + '-COMBO', tplSingleSku || tplBase + '-GLD'].map(s => amzItem(env, s)));
   if (!tParent.ok || !tSingle.ok) return fail(`Template ${tplBase} could not be read from Amazon (parent ${tParent.status}, colour ${tSingle.status})`);
-  const productType = productTypeOf(tSingle.data);
+  // Product type comes from the listing (e.g. BRACELET); the template only lends shared fields (brand, addresses, shipping…)
+  const tplType = productTypeOf(tSingle.data), productType = String(famRaw.product_type || '').trim().toUpperCase() || tplType;
+  const typeFix = productType !== tplType ? { productType, raw: famRaw, comboRaw } : null;
 
   const partColours = singles.map(r => skuParts(r.sku).colour).join(' & ');
   const draft = (sku, raw, role, extra = {}) => {
@@ -1043,7 +1064,7 @@ async function amzListFamily(env, db, body, user) {
   singles.forEach(r => drafts.push(draft(r.sku.toUpperCase(), famRaw, 'colour', { qty: Math.max(0, r.stock) })));
 
   const tplFor = role => role === 'parent' ? tParent.data : role === 'combo' && tCombo.ok ? tCombo.data : tSingle.data;
-  for (const d of drafts) Object.assign(d, buildAttrs(tplFor(d.role), d, tplBase, base), { problems: draftProblems(d) });
+  for (const d of drafts) Object.assign(d, buildAttrs(tplFor(d.role), d, tplBase, base, typeFix), { problems: draftProblems(d) });
 
   const send = body.send === true;
   if (send) {
