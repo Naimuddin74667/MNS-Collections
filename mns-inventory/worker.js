@@ -515,6 +515,23 @@ async function amzSetTitle(env, body) {
   }], !!body.validate);
 }
 
+// Look up attribute names in Amazon's product type schema: ?action=amzSchema&productType=EARRING&find=highlight
+async function amzSchema(env, url) {
+  const pt = String(url.searchParams.get('productType') || 'EARRING').toUpperCase();
+  const find = String(url.searchParams.get('find') || '').toLowerCase();
+  const r = await spCall(env, 'GET', `/definitions/2020-09-01/productTypes/${encodeURIComponent(pt)}?marketplaceIds=${SP_MARKETPLACE}&requirements=LISTING&locale=en_IN`);
+  if (!r.ok) return json({ ok: false, httpStatus: r.status, errors: r.data.errors || r.data });
+  const link = r.data.schema && r.data.schema.link && r.data.schema.link.resource;
+  const schema = link ? await (await fetch(link)).json() : {};
+  const props = schema.properties || {};
+  const match = Object.entries(props).filter(([k, v]) => !find || k.toLowerCase().includes(find)
+      || String(v.title || '').toLowerCase().includes(find) || String(v.description || '').toLowerCase().includes(find))
+    .map(([k, v]) => ({ name: k, title: v.title, description: String(v.description || '').slice(0, 300),
+      maxLength: JSON.stringify(v).match(/"maxLength":(\d+)/)?.[1] || null }));
+  return json({ ok: true, productType: pt, version: r.data.productTypeVersion && r.data.productTypeVersion.version,
+    required: schema.required || [], count: Object.keys(props).length, match });
+}
+
 // Create or fully replace a listing: { sku, productType, attributes, requirements?, validate? }
 async function amzPut(env, body) {
   const sku = text(body.sku, 60), productType = text(body.productType, 40);
@@ -580,6 +597,7 @@ export default {
         case 'amzSetTitle': return amzSetTitle(env, body);
         case 'amzPatch': return amzPatch(env, body);
         case 'amzPut': return amzPut(env, body);
+        case 'amzSchema': return amzSchema(env, url);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
