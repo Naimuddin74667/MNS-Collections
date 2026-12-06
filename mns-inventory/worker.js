@@ -977,7 +977,7 @@ const DROP_KEYS = /^(main_product_image_locator|other_product_image_locator_\d+|
 
 // Fields that describe the template's own product (an earring) — dropped when listing a different product type
 const TYPE_KEYS = ['back_finding', 'earring_design', 'item_type_name', 'recommended_browse_nodes', 'theme', 'item_dimensions', 'item_weight',
-  'gem_type', 'stones', 'material', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
+  'gem_type', 'stones', 'stone', 'material', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
 const splitList = v => String(v || '').split(/[,/]+/).map(x => x.trim()).filter(Boolean);
 // Amazon's stone lists are fixed: glass/crystal beads go as simulated "Crystal"; colour names map to Amazon's colour families
 const amzStoneType = s => /pearl/i.test(s || '') ? 'Pearl' : 'Crystal';
@@ -1002,6 +1002,7 @@ function typeAttrs(a, d, fix) {
   if (raw.stone) a.stones = [{ id: 1, type: { value: amzStoneType(raw.stone), language_tag: 'en_IN' }, color: { value: stoneCol, language_tag: 'en_IN' },
     creation_method: { value: 'Simulated', language_tag: 'en_IN' }, treatment_method: { value: 'Not Treated', language_tag: 'en_IN' }, marketplace_id: M }];
   a.gem_type = TEXT(raw.gem_type || amzStoneType(raw.stone));
+  a.stone = [{ color: [{ value: stoneCol, language_tag: 'en_IN' }], marketplace_id: M }];
   // Length: "16 cm around" in the size text, else none
   const len = (String(raw.size || '').match(/(\d+(?:\.\d+)?)\s*cm\s*around/i) || [])[1];
   if (len) a.item_length = [{ value: Number(len), unit: 'centimeters', marketplace_id: M }];
