@@ -770,6 +770,7 @@ async function amzSchema(env, url) {
   const link = r.data.schema && r.data.schema.link && r.data.schema.link.resource;
   const schema = link ? await (await fetch(link)).json() : {};
   const props = schema.properties || {};
+  const prop = url.searchParams.get('prop'); if (prop) return json({ ok: true, prop, schema: props[prop] || null });
   const match = Object.entries(props).filter(([k, v]) => !find || k.toLowerCase().includes(find)
       || String(v.title || '').toLowerCase().includes(find) || String(v.description || '').toLowerCase().includes(find))
     .map(([k, v]) => ({ name: k, title: v.title, description: String(v.description || '').slice(0, 300),
