@@ -82,6 +82,20 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th{text-align:left;color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding:8px;border-bottom:1px solid var(--line)}
 td{padding:8px;border-bottom:1px solid var(--line);vertical-align:middle}
 tr:last-child td{border-bottom:none}
+.az-sum{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.az-sum .chip b{color:var(--text)}
+.st{display:inline-block;font-size:12px;padding:2px 9px;border-radius:20px;font-weight:600;white-space:nowrap}
+.st.live{background:rgba(123,198,160,.15);color:var(--ok)}
+.st.photos,.st.nooffer,.st.waiting,.st.nostock{background:rgba(232,176,74,.15);color:var(--warn)}
+.st.problem{background:rgba(229,112,122,.15);color:var(--bad)}
+.st.parent,.st.notlisted{background:var(--surface2);color:var(--muted)}
+.az-tbl td{vertical-align:top}
+.az-tbl tr.az-parent td{background:var(--surface2);font-weight:600}
+.az-img{width:40px;height:40px;object-fit:contain;background:#fff;border-radius:6px}
+.az-noimg{width:40px;height:40px;border-radius:6px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted)}
+.az-iss{font-size:12px;margin-top:4px;color:var(--warn)}
+.az-iss.ERROR{color:var(--bad)}
+.az-diff{color:var(--warn);font-weight:600}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:var(--surface2);border:1px solid var(--line)}
 .tag.in{color:var(--ok)} .tag.out{color:var(--warn)} .tag.adjust{color:var(--accent)}
 .pos{color:var(--ok)} .neg{color:var(--warn)}
@@ -220,6 +234,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
         <button data-tab="products">Products</button>
         <button data-tab="stock">Stock log</button>
         <button data-tab="pricing">Pricing</button>
+        <button data-tab="amazon">Amazon</button>
         <button data-tab="settings">Settings</button>
       </nav>
       <span class="who" id="whoAmI"></span>
@@ -264,6 +279,20 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
         <button class="btn" id="mExport">Export CSV</button>
       </div>
       <div class="panel"><div id="movementTable"></div></div>
+    </div>
+
+    <!-- Amazon status board -->
+    <div data-view="amazon" class="hidden">
+      <div class="toolbar">
+        <select id="azFilter">
+          <option value="">All</option><option value="todo">Needs action</option><option value="live">Live</option>
+          <option value="notlisted">Not on Amazon</option>
+        </select>
+        <span class="muted grow" id="azChecked">Not checked yet</span>
+        <button class="btn primary" id="azRefresh">Refresh from Amazon</button>
+      </div>
+      <div class="az-sum" id="azSum"></div>
+      <div class="panel"><div id="azTable"><p class="muted">Click <b>Refresh from Amazon</b> to load your listings.</p></div></div>
     </div>
 
     <!-- Pricing -->
@@ -655,6 +684,7 @@ function showTab(tab) {
   document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('hidden', v.dataset.view !== tab));
   if (tab === 'settings' && me.role === 'admin') loadUsers();
   if (tab === 'pricing') renderPricing();
+  if (tab === 'amazon' && !azData) loadAmazonBoard();
 }
 
 $('tabs').addEventListener('click', e => {
@@ -673,6 +703,60 @@ function fillFilters() {
   $('mChannel').value = keepCh;
   $('mmChannel').innerHTML = channels.map(c => `<option>${esc(c)}</option>`).join('');
 }
+
+// ===================== AMAZON STATUS BOARD =====================
+let azData = null;
+const AZ_LABEL = { live: 'Live', nostock: 'Live · no stock', photos: 'Needs photos', nooffer: 'Missing offer', waiting: 'Processing',
+  problem: 'Problem', parent: 'Parent', notlisted: 'Not on Amazon' };
+const AZ_TODO = ['nostock', 'photos', 'nooffer', 'waiting', 'problem'];
+
+async function loadAmazonBoard() {
+  const btn = $('azRefresh');
+  btn.disabled = true; btn.textContent = 'Checking Amazon…';
+  try {
+    azData = await api('amzBoard');
+    renderAmazonBoard();
+  } catch (e) {
+    $('azTable').innerHTML = `<p class="muted">Could not load: ${esc(e.message)}</p>`;
+    toast(e.message, true);
+  } finally { btn.disabled = false; btn.textContent = 'Refresh from Amazon'; }
+}
+
+function renderAmazonBoard() {
+  if (!azData) return;
+  const rows = azData.rows || [];
+  const count = s => rows.filter(r => r.state === s).length;
+  const todo = rows.filter(r => AZ_TODO.includes(r.state)).length;
+  $('azChecked').textContent = 'Checked ' + new Date(azData.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+  $('azSum').innerHTML = [['Live', count('live')], ['Needs action', todo], ['Not on Amazon', count('notlisted')]]
+    .map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join('');
+  const f = $('azFilter').value;
+  const list = rows.filter(r => !f || (f === 'todo' ? AZ_TODO.includes(r.state) : r.state === f) || (f && r.state === 'parent' && rows.some(x => x.sku.startsWith(r.sku + '-') && (f === 'todo' ? AZ_TODO.includes(x.state) : x.state === f))));
+  if (!list.length) { $('azTable').innerHTML = '<p class="muted">Nothing here.</p>'; return; }
+  const money = v => v == null ? '—' : '₹' + Number(v).toLocaleString('en-IN');
+  $('azTable').innerHTML = `<table class="az-tbl">
+    <tr><th></th><th>SKU / product</th><th>Status</th><th>Price<br><small class="muted">Amazon · ours</small></th><th>Stock<br><small class="muted">Amazon · ours</small></th><th>What to do</th></tr>
+    ${list.map(r => {
+      const o = r.ours || {};
+      const pDiff = r.amazon.price != null && o.price != null && Number(r.amazon.price) !== Number(o.price);
+      const qDiff = r.amazon.qty != null && o.stock != null && Number(r.amazon.qty) !== Number(o.stock);
+      const img = r.image ? `<img class="az-img" src="${esc(r.image)}" alt="">` : `<div class="az-noimg">${r.state === 'parent' || r.state === 'notlisted' ? '' : 'no photo'}</div>`;
+      const asin = r.asin ? `<a href="https://www.amazon.in/dp/${esc(r.asin)}" target="_blank" rel="noopener">${esc(r.asin)}</a>` : '';
+      const iss = r.issues.map(i => `<div class="az-iss ${esc(i.severity)}">${esc(i.code)} · ${esc(i.help || i.message)}</div>`).join('');
+      return `<tr class="${r.state === 'parent' ? 'az-parent' : ''}">
+        <td>${img}</td>
+        <td><b>${esc(r.sku)}</b> ${asin}<br><small class="muted">${esc(r.title || o.name || '')}</small></td>
+        <td><span class="st ${r.state}">${AZ_LABEL[r.state] || r.state}</span></td>
+        <td>${r.state === 'parent' ? '' : `${money(r.amazon.price)} · <span class="${pDiff ? 'az-diff' : ''}">${money(o.price)}</span>`}</td>
+        <td>${r.state === 'parent' ? '' : `${r.amazon.qty ?? '—'} · <span class="${qDiff ? 'az-diff' : ''}">${o.stock ?? '—'}</span>`}</td>
+        <td>${esc(r.next)}${iss}${pDiff || qDiff ? '<div class="az-iss">Amazon and MNS Operations differ' + (pDiff ? ' on price' : '') + (qDiff ? (pDiff ? ' and' : ' on') + ' stock' : '') + '.</div>' : ''}</td>
+      </tr>`;
+    }).join('')}
+  </table>`;
+}
+
+$('azRefresh').addEventListener('click', loadAmazonBoard);
+$('azFilter').addEventListener('change', renderAmazonBoard);
 
 // ===================== DASHBOARD =====================
 function renderDashboard() {

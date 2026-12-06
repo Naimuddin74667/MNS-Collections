@@ -515,6 +515,65 @@ async function amzSetTitle(env, body) {
   }], !!body.validate);
 }
 
+// Status board: every Amazon listing + every MNS product, compared. GET ?action=amzBoard
+const ISSUE_HELP = {
+  '8115': 'Amazon thinks this should have an offer but the condition is missing. On a parent, set skip_offer = true.',
+  '100473': 'A banned phrase is used (for example "Party Wear"). Reword it.',
+  '90000900': 'Amazon ignored a field that does not exist for this product type.',
+  '18027': 'The main image does not meet Amazon rules (pure white background, product only).',
+  '90220': 'A required field is missing.',
+};
+async function amzBoard(env, db) {
+  const items = [];
+  let next = '', guard = 0;
+  do {
+    const r = await spCall(env, 'GET', `/listings/2021-08-01/items/${encodeURIComponent(env.SP_SELLER_ID)}?marketplaceIds=${SP_MARKETPLACE}` +
+      `&includedData=summaries,issues,offers,fulfillmentAvailability&pageSize=20` + (next ? '&pageToken=' + encodeURIComponent(next) : ''));
+    if (!r.ok) return json({ ok: false, httpStatus: r.status, error: 'Amazon: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300) });
+    items.push(...(r.data.items || []));
+    next = (r.data.pagination && r.data.pagination.nextToken) || '';
+  } while (next && ++guard < 25);
+
+  const { results: prods } = await db.prepare(`SELECT p.id, p.sku, p.name, p.sell_price, p.mrp, p.amazon_asin, p.active,
+      COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock FROM products p`).all();
+  const stockOf = applyComboStock(prods);
+  const bySku = Object.fromEntries(stockOf.map(p => [p.sku.toUpperCase(), p]));
+  const amzSkus = items.map(i => String(i.sku).toUpperCase());
+
+  const rows = items.map(i => {
+    const sku = String(i.sku).toUpperCase();
+    const s = (i.summaries || [])[0] || {};
+    const st = s.status || [];
+    const offer = (i.offers || [])[0];
+    const fa = (i.fulfillmentAvailability || [])[0];
+    const issues = (i.issues || []).map(x => ({ code: x.code, severity: x.severity, message: x.message,
+      help: ISSUE_HELP[x.code] || '', fields: x.attributeNames || [] }));
+    const isParent = !offer && amzSkus.some(o => o !== sku && o.startsWith(sku + '-'));
+    const p = bySku[sku];
+    let state, next;
+    if (isParent) { state = 'parent'; next = 'Groups the colours. Nothing to sell.'; }
+    else if (issues.some(x => x.severity === 'ERROR')) { state = 'problem'; next = 'Fix the error shown.'; }
+    else if (!s.mainImage) { state = 'photos'; next = 'Upload photos (Hero first).'; }
+    else if (st.includes('BUYABLE')) { state = (fa && fa.quantity > 0) ? 'live' : 'nostock'; next = state === 'live' ? '' : 'Add stock.'; }
+    else if (!offer) { state = 'nooffer'; next = 'Offer not active yet. Wait a few hours or re-send the offer.'; }
+    else { state = 'waiting'; next = 'Amazon is still processing.'; }
+    if (!isParent && issues.length && state === 'live') next = 'Live, but see the warning.';
+    return { sku, asin: s.asin || null, title: s.itemName || '', image: s.mainImage ? s.mainImage.link : null,
+      amazonStatus: st, state, next, issues,
+      amazon: { price: offer ? Number(offer.price && offer.price.amount) : null, qty: fa ? fa.quantity : null },
+      ours: p ? { name: p.name, price: p.sell_price, mrp: p.mrp, stock: p.stock, asin: p.amazon_asin, active: !!p.active } : null };
+  });
+  // Active MNS products not on Amazon at all
+  for (const p of stockOf) {
+    if (!p.active || amzSkus.includes(p.sku.toUpperCase())) continue;
+    rows.push({ sku: p.sku.toUpperCase(), asin: null, title: '', image: null, amazonStatus: [], state: 'notlisted',
+      next: 'Not on Amazon yet.', issues: [], amazon: { price: null, qty: null },
+      ours: { name: p.name, price: p.sell_price, mrp: p.mrp, stock: p.stock, asin: p.amazon_asin, active: true } });
+  }
+  rows.sort((a, b) => a.sku.localeCompare(b.sku));
+  return json({ ok: true, checkedAt: new Date().toISOString(), count: rows.length, rows });
+}
+
 // Look up attribute names in Amazon's product type schema: ?action=amzSchema&productType=EARRING&find=highlight
 async function amzSchema(env, url) {
   const pt = String(url.searchParams.get('productType') || 'EARRING').toUpperCase();
@@ -598,6 +657,7 @@ export default {
         case 'amzPatch': return amzPatch(env, body);
         case 'amzPut': return amzPut(env, body);
         case 'amzSchema': return amzSchema(env, url);
+        case 'amzBoard': return amzBoard(env, db);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
