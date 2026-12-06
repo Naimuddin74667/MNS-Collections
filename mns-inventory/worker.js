@@ -434,6 +434,92 @@ async function exportCatalog(db) {
   return json({ ok: true, count: listings.length, listings });
 }
 
+// ---------- Amazon SP-API (admin only) ----------
+// Secrets (Cloudflare → Workers → mns-inventory → Settings → Variables and Secrets), never in code:
+//   SP_CLIENT_ID, SP_CLIENT_SECRET, SP_REFRESH_TOKEN  (LWA credentials of app "MNS Inventory Manager")
+//   SP_SELLER_ID                                       (Merchant Token, Seller Central → Account Info)
+//   GET  ?action=amzStatus                    → which secrets are set + live check (marketplace participations)
+//   GET  ?action=amzGetItem&sku=<SKU>         → Amazon's copy of a listing (summaries, attributes, issues, offers)
+//   POST ?action=amzSetTitle  { sku, title, productType?, validate? }   → change item_name on Amazon
+//   POST ?action=amzPatch     { sku, productType, patches, validate? }  → any JSON-Patch on a listing
+// validate:true sends mode=VALIDATION_PREVIEW: Amazon checks the change but does not apply it.
+const SP_HOST = 'https://sellingpartnerapi-eu.amazon.com';
+const SP_MARKETPLACE = 'A21TJRUUN4KGV'; // Amazon.in
+const SP_SECRETS = ['SP_CLIENT_ID', 'SP_CLIENT_SECRET', 'SP_REFRESH_TOKEN', 'SP_SELLER_ID'];
+let spToken = null, spTokenExpires = 0;
+
+function spMissing(env) { return SP_SECRETS.filter(k => !env[k]); }
+
+async function spAccessToken(env) {
+  if (spToken && Date.now() < spTokenExpires - 60000) return spToken;
+  const res = await fetch('https://api.amazon.com/auth/o2/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: env.SP_REFRESH_TOKEN,
+      client_id: env.SP_CLIENT_ID, client_secret: env.SP_CLIENT_SECRET }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) throw new Error('Amazon login failed: ' + (data.error_description || data.error || res.status));
+  spToken = data.access_token; spTokenExpires = Date.now() + (data.expires_in || 3600) * 1000;
+  return spToken;
+}
+
+async function spCall(env, method, path, body) {
+  const missing = spMissing(env);
+  if (missing.length) throw new Error('Missing Worker secrets: ' + missing.join(', '));
+  const res = await fetch(SP_HOST + path, {
+    method,
+    headers: { 'x-amz-access-token': await spAccessToken(env), 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, data };
+}
+
+const spItemPath = (env, sku) =>
+  `/listings/2021-08-01/items/${encodeURIComponent(env.SP_SELLER_ID)}/${encodeURIComponent(String(sku).toUpperCase())}`;
+
+async function amzStatus(env) {
+  const missing = spMissing(env);
+  const secrets = Object.fromEntries(SP_SECRETS.map(k => [k, !!env[k]]));
+  if (missing.length) return json({ ok: false, secrets, error: 'Missing Worker secrets: ' + missing.join(', ') });
+  const r = await spCall(env, 'GET', '/sellers/v1/marketplaceParticipations');
+  const parts = (r.data.payload || []).map(p => ({ marketplace: p.marketplace && p.marketplace.id,
+    name: p.marketplace && p.marketplace.name, active: p.participation && p.participation.isParticipating }));
+  return json({ ok: r.ok, secrets, httpStatus: r.status, marketplaces: parts, errors: r.data.errors || null });
+}
+
+async function amzGetItem(env, url) {
+  const sku = url.searchParams.get('sku');
+  if (!sku) return fail('sku is required');
+  const r = await spCall(env, 'GET', spItemPath(env, sku) +
+    `?marketplaceIds=${SP_MARKETPLACE}&includedData=summaries,attributes,issues,offers,fulfillmentAvailability`);
+  return json({ ok: r.ok, httpStatus: r.status, item: r.data });
+}
+
+async function amzPatchItem(env, sku, productType, patches, validate) {
+  const q = `?marketplaceIds=${SP_MARKETPLACE}` + (validate ? '&mode=VALIDATION_PREVIEW' : '');
+  const r = await spCall(env, 'PATCH', spItemPath(env, sku) + q, { productType, patches });
+  return json({ ok: r.ok && r.data.status !== 'INVALID', httpStatus: r.status, validateOnly: !!validate,
+    status: r.data.status, submissionId: r.data.submissionId, issues: r.data.issues || r.data.errors || [] });
+}
+
+async function amzSetTitle(env, body) {
+  const sku = text(body.sku, 60), title = text(body.title, 200);
+  if (!sku || !title) return fail('sku and title are required');
+  if (title.length > 75) return fail('Title is ' + title.length + ' characters; Amazon allows 75');
+  return amzPatchItem(env, sku, text(body.productType, 40) || 'EARRING', [{
+    op: 'replace', path: '/attributes/item_name',
+    value: [{ value: title, language_tag: 'en_IN', marketplace_id: SP_MARKETPLACE }],
+  }], !!body.validate);
+}
+
+async function amzPatch(env, body) {
+  const sku = text(body.sku, 60), productType = text(body.productType, 40);
+  if (!sku || !productType || !Array.isArray(body.patches) || !body.patches.length) return fail('sku, productType and patches are required');
+  return amzPatchItem(env, sku, productType, body.patches, !!body.validate);
+}
+
 // ---------- router ----------
 export default {
   async fetch(request, env) {
@@ -477,6 +563,10 @@ export default {
         case 'listUsers': return listUsers(db);
         case 'addUser': return addUser(db, body);
         case 'deleteUser': return deleteUser(db, body, user);
+        case 'amzStatus': return amzStatus(env);
+        case 'amzGetItem': return amzGetItem(env, url);
+        case 'amzSetTitle': return amzSetTitle(env, body);
+        case 'amzPatch': return amzPatch(env, body);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
