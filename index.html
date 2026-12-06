@@ -3,481 +3,862 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MNS Collections – Style that makes you smile</title>
-<meta name="description" content="Jewellery from MNS Collections — earrings and more. See live stock and buy securely on Amazon.in.">
+<title>MNS Collections – Jewellery that makes you smile</title>
+<meta name="description" content="MNS Collections — earrings, rings, bracelets and more. Live stock, honest prices, and secure checkout on Amazon.in.">
 <meta name="theme-color" content="#590D20">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  /* MNS brand tokens */
-  --brand-burgundy:#590D20;
-  --brand-blush:#F5B8C5;
-  --brand-ivory:#FFF2E8;
-  --brand-white:#FFFFFF;
-
-  --blush:var(--brand-ivory);      /* page background */
-  --petal:var(--brand-white);      /* raised surfaces */
-  --wine:var(--brand-burgundy);    /* brand dark */
-  --wine-deep:var(--brand-burgundy); /* footer */
-  --wine-hover:#3E0916;            /* hover on burgundy */
-  --rose:var(--brand-burgundy);    /* buttons, links */
-  --rose-soft:var(--brand-blush);  /* accents on dark */
-  --ink:var(--brand-burgundy);     /* body text */
-  --muted:#7D4452;                 /* secondary text, 6.8:1 on ivory */
-  --line:var(--brand-blush);
-  --tint:#FBE3E8;                  /* light blush tint for image frames */
-  --serif:'Cormorant Garamond',Georgia,'Times New Roman',serif;
-  --sans:'Jost',Futura,'Century Gothic','Segoe UI',sans-serif;
+  --burgundy:#590D20; --burgundy-2:#590D20; --blush:#F5B8C5; --blush-2:#FBE3E8; /* light tint of brand blush */ --ivory:#FFF2E8; --white:#FFFFFF;
+  --ink:#590D20; --muted:#7D4452; --line:#F5B8C5;
+  --serif:'Cormorant Garamond',Georgia,serif; --sans:'Jost','Segoe UI',sans-serif; --r:18px;
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--blush);color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6}
+body{margin:0;background:var(--ivory);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
 img{max-width:100%;display:block}
-a{color:var(--rose)}
-a:hover{color:var(--wine)}
-:focus-visible{outline:3px solid var(--rose);outline-offset:3px;border-radius:4px}
-.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
-h1,h2,h3{font-family:var(--serif);font-weight:600;color:var(--wine);line-height:1.15;margin:0 0 .4em}
-h1{font-size:clamp(2.2rem,5vw,3.2rem)}
-h2{font-size:clamp(1.8rem,3.6vw,2.4rem)}
-h3{font-size:1.35rem}
-p{margin:0 0 1em;max-width:62ch}
+a{color:inherit}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--burgundy);outline-offset:3px;border-radius:6px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;color:var(--burgundy);line-height:1.1;margin:0}
+.eyebrow{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);font-weight:500}
+.sec{padding:64px 0}
+.sec-h{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
+.sec-h h2{font-size:clamp(30px,3.6vw,44px)}
+.sec-h a{font-size:14px;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;border-bottom:1px solid var(--burgundy);padding-bottom:2px;color:var(--burgundy)}
+.center{text-align:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:50px;padding:0 28px;border-radius:999px;border:0;font:500 15px var(--sans);letter-spacing:.04em;text-decoration:none;cursor:pointer;transition:transform .15s,background .15s}
+.btn:active{transform:scale(.98)}
+.btn-dark{background:var(--burgundy);color:var(--ivory)} .btn-dark:hover{opacity:.9}
+.btn-light{background:var(--ivory);color:var(--burgundy)} .btn-light:hover{background:var(--white)}
+.btn-line{background:transparent;color:var(--burgundy);box-shadow:inset 0 0 0 1.5px var(--burgundy)} .btn-line:hover{background:var(--white)}
+.btn svg{width:18px;height:18px}
 
-/* Header */
-.top{position:sticky;top:0;z-index:10;background:rgba(255,242,232,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
-.top .wrap{display:flex;align-items:center;justify-content:space-between;height:64px;gap:16px}
-.brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--wine)}
-.brand b{font-family:var(--serif);font-weight:700;font-size:28px;letter-spacing:.06em;line-height:1}
-.brand span{font-size:11px;letter-spacing:.35em;color:var(--muted)}
-.nav{display:flex;gap:4px;align-items:center}
-.nav a{text-decoration:none;color:var(--ink);padding:10px 12px;border-radius:8px;font-size:15px}
-.nav a[aria-current="page"]{color:var(--wine);background:var(--petal)}
-.nav a.wa{background:var(--wine);color:var(--blush);padding:10px 14px}
-.nav a.wa:hover{background:var(--wine-hover)}
-@media (max-width:620px){.brand span{display:none}.nav a{padding:10px 8px;font-size:14px}}
+/* announcement */
+.ann{background:var(--burgundy);color:var(--ivory);font-size:13px;letter-spacing:.06em;text-align:center;height:36px;overflow:hidden;position:relative}
+.ann div{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:8px;transition:opacity .5s,transform .5s;opacity:0;transform:translateY(8px)}
+.ann div.on{opacity:1;transform:none}
+.ann b{color:var(--blush);font-weight:500}
 
-/* Hero */
-.hero{background:var(--wine);color:var(--blush)}
-.hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;align-items:center;gap:32px;padding-top:56px;padding-bottom:56px}
-.hero svg{width:100%;max-width:420px;height:auto;justify-self:center}
-.hero h1{color:var(--blush);font-weight:500}
-.hero p{color:var(--blush);font-size:1.1rem}
-@media (max-width:820px){.hero .wrap{grid-template-columns:1fr;text-align:center;padding-top:36px}.hero p{margin-left:auto;margin-right:auto}.hero .actions{justify-content:center}}
-.actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px}
+/* header */
+header{position:sticky;top:0;z-index:40;background:rgba(255,242,232,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:72px;gap:16px}
+.logo{justify-self:center;text-decoration:none;display:block;color:var(--burgundy)}
+.logo svg{height:56px;width:auto;display:block}
+.hd-l,.hd-r{display:flex;align-items:center;gap:6px}
+.hd-r{justify-content:flex-end}
+.ic{width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:var(--burgundy);text-decoration:none;position:relative}
+.ic:hover{background:var(--blush-2)}
+.ic svg{width:21px;height:21px}
+.ic .n{position:absolute;top:4px;right:3px;background:var(--burgundy);color:var(--ivory);font-size:10px;border-radius:10px;padding:0 5px;line-height:16px}
+.search{display:flex;align-items:center;gap:8px;background:var(--white);border:1px solid var(--line);border-radius:999px;padding:0 14px;height:40px;width:min(280px,100%)}
+.search input{border:0;outline:0;background:none;font:400 14px var(--sans);color:var(--ink);width:100%}
+.search svg{width:17px;height:17px;color:var(--muted);flex:none}
+nav.menu{border-top:1px solid var(--line)}
+nav.menu ul{list-style:none;margin:0 auto;padding:0;display:flex;justify-content:center;gap:4px;flex-wrap:wrap;max-width:1240px}
+nav.menu a{display:block;padding:11px 16px;font-size:13.5px;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;color:var(--ink);border-bottom:2px solid transparent}
+nav.menu a:hover,nav.menu a[aria-current]{color:var(--burgundy);border-bottom-color:var(--burgundy)}
+nav.menu .soon{font-size:9px;letter-spacing:.1em;background:var(--blush);color:var(--burgundy);border-radius:999px;padding:1px 6px;margin-left:4px;vertical-align:2px}
+.menu-btn{display:none}
+@media (max-width:860px){
+  .search.desk{display:none} .menu-btn{display:inline-flex}
+  nav.menu{display:none} nav.menu.open{display:block}
+  nav.menu ul{flex-direction:column;padding:8px 16px} nav.menu a{border-bottom:1px solid var(--line)}
+  .logo svg{height:46px}
+}
 
-/* Buttons */
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;border-radius:999px;border:0;font:500 16px var(--sans);text-decoration:none;cursor:pointer}
-.btn-primary{background:var(--rose);color:var(--blush)}
-.btn-primary:hover{background:var(--wine-hover);color:var(--blush)}
-.btn-light{background:var(--blush);color:var(--wine)}
-.btn-light:hover{background:var(--petal);color:var(--wine)}
-.btn-outline{background:transparent;color:var(--wine);box-shadow:inset 0 0 0 1.5px var(--wine)}
-.btn-outline:hover{background:var(--petal);color:var(--wine)}
-.btn svg{width:20px;height:20px;flex:none}
+/* hero */
+.hero{background:var(--burgundy);color:var(--ivory);overflow:hidden;position:relative}
+.hero .wrap{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:40px;min-height:540px;padding-top:40px;padding-bottom:40px}
+.hero .eyebrow{color:var(--blush)}
+.hero h1{color:var(--ivory);font-size:clamp(44px,6vw,76px);font-weight:500;margin:14px 0 18px;letter-spacing:-.01em}
+.hero h1 em{font-style:italic;color:var(--blush)}
+.hero p{font-size:18px;max-width:46ch;color:var(--ivory);margin:0 0 28px}
+.hero .actions{display:flex;gap:12px;flex-wrap:wrap}
+.hero-art{position:relative;justify-self:center;width:min(440px,100%);aspect-ratio:4/5}
+.arch{position:absolute;inset:0;border-radius:999px 999px 24px 24px;background:var(--blush-2);overflow:hidden;display:flex;align-items:center;justify-content:center}
+.arch img{width:100%;height:100%;object-fit:cover}
+.arch-ring{position:absolute;inset:-14px;border-radius:999px 999px 34px 34px;border:1px solid rgba(245,184,197,.55)}
+.hero-tag{position:absolute;left:-26px;bottom:42px;background:var(--ivory);color:var(--burgundy);border-radius:16px;padding:12px 16px;box-shadow:0 18px 40px rgba(0,0,0,.25);font-size:13px;line-height:1.35}
+.hero-tag b{display:block;font-family:var(--serif);font-size:22px;font-weight:600}
+.spark{position:absolute;color:var(--blush)}
+.dots-nav{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
+.dots-nav button{width:8px;height:8px;border-radius:50%;border:0;background:rgba(245,184,197,.4);padding:0;cursor:pointer}
+.dots-nav button.on{background:var(--blush);width:22px;border-radius:8px}
+@media (max-width:860px){.hero .wrap{grid-template-columns:1fr;text-align:center;min-height:0;padding-top:36px;padding-bottom:56px}.hero p{margin-left:auto;margin-right:auto}.hero .actions{justify-content:center}.hero-art{width:min(300px,80%)}.hero-tag{left:-10px}}
 
-/* Sections */
-section{padding:56px 0}
-.section-head{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:24px;flex-wrap:wrap}
-.section-head p{margin:0;color:var(--muted)}
+/* trust strip */
+.trust{background:var(--white);border-bottom:1px solid var(--line)}
+.trust ul{list-style:none;margin:0;padding:18px 0;display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.trust li{display:flex;align-items:center;gap:12px;font-size:14px;line-height:1.35}
+.trust li b{display:block;font-weight:500;color:var(--burgundy)}
+.trust li span{color:var(--muted);font-size:13px}
+.trust .ti{width:44px;height:44px;border-radius:50%;background:var(--blush-2);color:var(--burgundy);display:flex;align-items:center;justify-content:center;flex:none}
+.trust .ti svg{width:22px;height:22px}
+@media (max-width:860px){.trust ul{grid-template-columns:1fr 1fr}}
 
-/* Product grid */
+/* categories */
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,170px));justify-content:center;gap:24px}
+.cat{text-decoration:none;text-align:center;color:var(--ink)}
+.cat .c-img{aspect-ratio:1;border-radius:50%;background:var(--white);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:transform .25s,box-shadow .25s}
+.cat:hover .c-img{transform:translateY(-4px);box-shadow:0 14px 30px rgba(89,13,32,.12)}
+.cat .c-img img{width:100%;height:100%;object-fit:cover}
+.cat .c-img svg{width:46%;height:46%;color:var(--burgundy)}
+.cat h3{font-family:var(--sans);font-size:14px;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:var(--ink);margin-top:12px}
+.cat small{display:block;color:var(--muted);font-size:12px}
+
+/* product cards */
+.rail{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 60px)/4);gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+.rail>*{scroll-snap-align:start}
+@media (max-width:1000px){.rail{grid-auto-columns:calc((100% - 40px)/3)}}
+@media (max-width:640px){.rail{grid-auto-columns:72%}}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:28px 20px}
-@media (max-width:900px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:620px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}}
-.card{text-decoration:none;color:inherit;display:block}
-.frame{aspect-ratio:4/5;border-radius:999px 999px 14px 14px;background:var(--tint);overflow:hidden;display:flex;align-items:center;justify-content:center;position:relative}
-.frame img{width:100%;height:100%;object-fit:cover}
-.frame .ph{width:34%;opacity:.8}
-.card:hover .frame{background:var(--rose-soft)}
-.card h3{font-size:1.2rem;margin:12px 0 2px}
-.price{font-weight:500;color:var(--wine)}
-.cat{font-size:14px;color:var(--muted)}
+@media (max-width:1000px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}}
+.pc{position:relative;text-decoration:none;color:var(--ink);display:flex;flex-direction:column}
+.pc .p-img{aspect-ratio:4/5;background:var(--white);border-radius:var(--r);overflow:hidden;position:relative;border:1px solid var(--line)}
+.pc .p-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s,transform .5s}
+.pc .p-img img.alt{opacity:0}
+.pc:hover .p-img img.alt{opacity:1}
+.pc:hover .p-img img{transform:scale(1.03)}
+.pc .p-img .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--blush)}
+.pc .p-img .ph svg{width:40%}
+.badge{position:absolute;top:12px;left:12px;font-size:11.5px;font-weight:500;letter-spacing:.04em;padding:3px 10px;border-radius:999px;background:var(--burgundy);color:var(--ivory);z-index:2}
+.badge.low{background:var(--blush);color:var(--burgundy)}
+.badge.out{background:var(--ivory);color:var(--muted);box-shadow:inset 0 0 0 1px var(--blush)}
+.wish{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.92);border:0;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:2;color:var(--burgundy)}
+.wish svg{width:18px;height:18px}
+.wish[aria-pressed="true"] svg{fill:var(--burgundy)}
+.pc h3{font-family:var(--sans);font-size:15px;font-weight:500;color:var(--ink);margin:12px 0 4px;line-height:1.35}
+.pr{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:15px}
+.pr b{font-weight:600;color:var(--burgundy);font-size:16px}
+.pr s{color:var(--muted);font-size:13.5px}
+.pr .off{color:var(--burgundy);background:var(--blush-2);font-size:12px;font-weight:600;padding:0 7px;border-radius:999px}
+.sw{display:flex;gap:5px;margin-top:8px;align-items:center}
+.sw i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.2)}
+.sw small{color:var(--muted);font-size:12px;margin-left:4px}
+.rail-nav{display:flex;gap:8px}
+.rail-nav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--burgundy);background:none;cursor:pointer;color:var(--burgundy);display:flex;align-items:center;justify-content:center}
+.rail-nav button:hover{background:var(--burgundy);color:var(--ivory)}
+.rail-nav svg{width:18px;height:18px}
 
-/* Filters */
-.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px}
-.filters button{min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--petal);color:var(--ink);font:500 15px var(--sans);cursor:pointer}
-.filters button[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:var(--blush)}
+/* price bands */
+.bands{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.band{position:relative;border-radius:var(--r);padding:28px 22px;text-decoration:none;color:var(--burgundy);background:var(--white);border:1px solid var(--line);overflow:hidden;min-height:150px;display:flex;flex-direction:column;justify-content:flex-end;transition:background .2s}
+.band:hover{background:var(--blush-2)}
+.band small{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+.band b{font-family:var(--serif);font-size:44px;font-weight:600;line-height:1}
+.band::after{content:"";position:absolute;right:-30px;top:-30px;width:120px;height:120px;border-radius:50%;background:var(--blush-2)}
+.band:hover::after{background:var(--blush)}
+.band small,.band b{position:relative;z-index:1}
+@media (max-width:860px){.bands{grid-template-columns:1fr 1fr}.band{min-height:110px;padding:20px 16px}.band b{font-size:30px}.band::after{width:90px;height:90px;right:-24px;top:-24px}}
+@media (max-width:640px){.cats{display:flex;overflow-x:auto;justify-content:flex-start;gap:14px;padding-bottom:6px;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}.cat{flex:0 0 92px}.cat h3{font-size:11.5px;letter-spacing:.08em}.sec{padding:44px 0}}
 
-/* Steps */
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;counter-reset:s}
-.steps li{list-style:none;counter-increment:s;padding-top:8px;border-top:2px solid var(--rose-soft)}
-.steps li::before{content:counter(s);font-family:var(--serif);font-size:2.4rem;color:var(--rose);line-height:1.2;display:block}
-.steps{padding:0;margin:0}
-@media (max-width:720px){.steps{grid-template-columns:1fr}}
+/* combo + gifting banners */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.panel{border-radius:24px;padding:44px;position:relative;overflow:hidden;min-height:320px;display:flex;flex-direction:column;justify-content:flex-end}
+.panel h2{font-size:clamp(30px,3.4vw,42px);margin:10px 0 12px}
+.panel p{max-width:38ch;margin:0 0 22px}
+.panel.dark{background:var(--burgundy);color:var(--ivory)}
+.panel.dark h2{color:var(--ivory)} .panel.dark .eyebrow{color:var(--blush)}
+.panel.blush{background:var(--blush);color:var(--burgundy)}
+.panel.blush .eyebrow{color:var(--burgundy)}
+.panel .deco{position:absolute;right:28px;top:28px;width:110px;opacity:.9}
+.panel h2{max-width:14ch}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.chips a{font-size:13px;padding:7px 14px;border-radius:999px;background:rgba(255,255,255,.7);text-decoration:none;color:var(--burgundy)}
+.chips a:hover{background:var(--white)}
+@media (max-width:860px){.duo{grid-template-columns:1fr}.panel{padding:32px 26px;min-height:280px}.panel .deco{width:100px}}
 
-/* Product page */
-.pd{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:start}
-.pd .frame{max-width:460px;width:100%}
-@media (max-width:820px){.pd{grid-template-columns:1fr;gap:24px}.pd .frame{margin:0 auto}}
-.pd .price{font-size:1.6rem;font-family:var(--serif);font-weight:600;margin-bottom:16px;display:block}
-.qty{display:flex;align-items:center;gap:12px;margin:8px 0 20px}
-.qty button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line);background:var(--petal);font-size:20px;color:var(--wine);cursor:pointer}
-.qty output{min-width:2ch;text-align:center;font-weight:500;font-size:18px}
-.buy{display:flex;flex-direction:column;gap:12px;max-width:380px}
-.note{font-size:15px;color:var(--muted);margin-top:14px}
-.upi-id{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;margin-top:6px}
-.upi-id code{background:var(--petal);padding:4px 10px;border-radius:6px;font-family:var(--sans)}
-.link-btn{background:none;border:0;color:var(--rose);font:500 15px var(--sans);cursor:pointer;text-decoration:underline;min-height:44px}
-.back{display:inline-block;margin-bottom:20px;text-decoration:none}
+/* why */
+.why{display:grid;grid-template-columns:repeat(4,1fr);gap:28px}
+.why div{text-align:center;padding:0 8px}
+.why .wi{width:64px;height:64px;margin:0 auto 14px;border-radius:50%;border:1px solid var(--blush);display:flex;align-items:center;justify-content:center;color:var(--burgundy);background:var(--white)}
+.why .wi svg{width:28px;height:28px}
+.why h3{font-size:24px;margin-bottom:6px}
+.why p{color:var(--muted);font-size:14.5px;margin:0}
+@media (max-width:860px){.why{grid-template-columns:1fr 1fr}}
 
-/* Policies */
-.policy-nav{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 32px}
-.policy-nav a{padding:8px 14px;border-radius:999px;background:var(--petal);text-decoration:none;font-size:15px}
-.policy{padding:28px 0;border-top:1px solid var(--line);scroll-margin-top:80px}
-.policy ul{padding-left:1.2em;max-width:62ch}
-.ph-text{background:#FFF6D9;padding:0 4px;border-radius:3px}
+/* how */
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;counter-reset:s}
+.how li{list-style:none;background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:26px;counter-increment:s;position:relative}
+.how li::before{content:"0" counter(s);font-family:var(--serif);font-size:42px;color:var(--blush);line-height:1;display:block;margin-bottom:8px}
+.how h3{font-size:24px;margin-bottom:6px}
+.how p{margin:0;color:var(--muted);font-size:14.5px}
+.how{padding:0;margin:0}
+@media (max-width:860px){.how{grid-template-columns:1fr}}
 
-/* Footer */
-footer{background:var(--wine-deep);color:var(--blush);padding:44px 0 28px;margin-top:40px}
-footer .wrap{display:grid;grid-template-columns:2fr 1fr 1fr;gap:28px}
-footer h3{color:var(--blush);font-size:1.2rem}
-footer a{color:var(--blush);text-decoration:none}
-footer a:hover{color:var(--rose-soft);text-decoration:underline}
-footer ul{list-style:none;padding:0;margin:0;line-height:2}
-.fine{grid-column:1/-1;border-top:1px solid rgba(245,184,197,.35);padding-top:18px;font-size:14px}
-@media (max-width:720px){footer .wrap{grid-template-columns:1fr}}
+/* insta */
+.insta{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.insta a{aspect-ratio:1;border-radius:14px;background:var(--blush-2);display:flex;align-items:center;justify-content:center;overflow:hidden;color:var(--burgundy)}
+.insta img{width:100%;height:100%;object-fit:cover}
+@media (max-width:860px){.insta{grid-template-columns:repeat(3,1fr)}}
 
-.mrp{color:var(--muted);text-decoration:line-through;font-weight:400;margin-left:6px;font-size:.92em}
-.off{color:#1F7A4D;font-weight:500;margin-left:6px;font-size:.92em}
-.sb{display:inline-block;font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:#E3F3EA;color:#1F6B45}
-.sb.low{background:#FFF1D6;color:#8A5300}
-.sb.out{background:#F3E1E4;color:var(--muted)}
-.frame .sb{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
-.dots{display:flex;gap:5px;margin-top:6px}
-.dots i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.25)}
-.card.soldout .frame img{opacity:.55}
-.gal-main{aspect-ratio:1;background:#fff;border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
-.gal-main img{width:100%;height:100%;object-fit:contain}
-.thumbs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
-.thumbs button{width:64px;height:64px;padding:0;border-radius:10px;border:1.5px solid var(--line);background:#fff;overflow:hidden;cursor:pointer}
-.thumbs button[aria-pressed="true"]{border-color:var(--wine)}
+/* faq */
+.faq{max-width:820px;margin:0 auto}
+.faq details{border-bottom:1px solid var(--line);padding:18px 0}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:16px;font-weight:500;font-size:16.5px;color:var(--burgundy)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:22px;line-height:1;transition:transform .2s}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq p{margin:10px 0 0;color:var(--muted)}
+
+/* footer */
+footer{background:var(--burgundy);color:var(--ivory);padding:56px 0 24px;font-size:14.5px}
+.ft{display:grid;grid-template-columns:1.6fr 1fr 1fr 1.2fr;gap:32px}
+footer h4{font-family:var(--sans);font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--blush);margin:0 0 14px;font-weight:500}
+footer ul{list-style:none;padding:0;margin:0;line-height:2.1}
+footer a{color:var(--ivory);text-decoration:none} footer a:hover{color:var(--blush);text-decoration:underline}
+footer .logo svg{height:150px}
+.soc{display:flex;gap:8px;margin-top:16px}
+.soc a{width:40px;height:40px;border-radius:50%;border:1px solid rgba(245,184,197,.4);display:flex;align-items:center;justify-content:center}
+.soc svg{width:18px;height:18px}
+.fine{border-top:1px solid rgba(245,184,197,.25);margin-top:40px;padding-top:18px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--blush)}
+@media (max-width:860px){.ft{grid-template-columns:1fr 1fr}}
+@media (max-width:520px){.ft{grid-template-columns:1fr}}
+
+/* inner pages */
+.page{min-height:60vh;padding:28px 0 64px}
+.crumbs{font-size:13px;color:var(--muted);margin-bottom:16px;display:flex;gap:6px;flex-wrap:wrap}
+.crumbs a{text-decoration:none;color:var(--muted)} .crumbs a:hover{color:var(--burgundy)}
+.page-title{font-size:clamp(34px,4.4vw,54px);margin:0 0 6px}
+.page-sub{color:var(--muted);margin:0 0 24px}
+.fbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:26px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.fbar .grow{flex:1}
+.pill{min-height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--white);color:var(--burgundy);font:500 13.5px var(--sans);cursor:pointer;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.pill[aria-pressed="true"]{background:var(--burgundy);border-color:var(--burgundy);color:var(--ivory)}
+.sel{min-height:38px;padding:0 34px 0 14px;border-radius:999px;border:1px solid var(--line);background:var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23590D20' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/14px;color:var(--burgundy);font:500 13.5px var(--sans);appearance:none;cursor:pointer}
+.count{font-size:13.5px;color:var(--muted)}
+.empty{text-align:center;padding:60px 20px;background:var(--white);border:1px solid var(--line);border-radius:var(--r)}
+.empty h2{font-size:32px;margin-bottom:8px}
+.empty p{color:var(--muted);margin:0 auto 20px;max-width:44ch}
+@media (max-width:640px){.fbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.fbar::-webkit-scrollbar{display:none}.fbar .grow{display:none}}
+
+/* product page */
+.pd{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px;align-items:start}
+.gal{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;position:sticky;top:150px}
+.gal-main{aspect-ratio:1;background:var(--white);border:1px solid var(--line);border-radius:22px;overflow:hidden;position:relative;cursor:zoom-in}
+.gal-main img{width:100%;height:100%;object-fit:contain;transition:transform .2s}
+.gal-main.zoom img{transform:scale(2);cursor:zoom-out}
+.gal-main .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--blush)} .gal-main .ph svg{width:30%}
+.thumbs{display:flex;flex-direction:column;gap:10px}
+.thumbs button{width:76px;height:76px;padding:0;border-radius:12px;border:1px solid var(--line);background:var(--white);overflow:hidden;cursor:pointer}
+.thumbs button[aria-pressed="true"]{border:2px solid var(--burgundy)}
 .thumbs img{width:100%;height:100%;object-fit:contain}
-.variants{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 18px}
-.variants button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--petal);color:var(--ink);font:500 15px var(--sans);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
-.variants button[aria-pressed="true"]{border-color:var(--wine);box-shadow:inset 0 0 0 1px var(--wine)}
-.variants button.out{color:var(--muted);text-decoration:line-through}
-.variants i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.25)}
-.btn-amazon{background:var(--rose);color:var(--blush);font-size:17px;min-height:54px}
-.btn-amazon:hover{background:var(--wine-hover);color:var(--blush)}
-.btn-amazon[aria-disabled="true"]{background:#D9C3C8;color:#fff;pointer-events:none}
-.stockline{margin:4px 0 16px;font-weight:500}
-.feat{padding-left:1.2em;margin:16px 0;max-width:62ch}
-.feat li{margin-bottom:6px}
-.skel{background:linear-gradient(90deg,var(--tint),#fff,var(--tint));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:14px}
+.pd h1{font-size:clamp(32px,3.6vw,46px);margin:6px 0 12px}
+.pd .pr b{font-size:28px;font-family:var(--serif)}
+.pd .pr s{font-size:18px}
+.tax{font-size:13px;color:var(--muted);margin:2px 0 20px}
+.opt-h{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
+.opts{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.opts button{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:var(--white);cursor:pointer;font:500 14px var(--sans);color:var(--burgundy)}
+.opts button[aria-pressed="true"]{border:2px solid var(--burgundy);padding:0 15px}
+.opts button.out{opacity:.55;text-decoration:line-through}
+.opts i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.2)}
+.stockline{display:flex;align-items:center;gap:8px;font-weight:500;margin-bottom:16px;font-size:14.5px}
+.stockline::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--burgundy)}
+.stockline.low{color:var(--burgundy)} .stockline.low::before{background:var(--blush);box-shadow:0 0 0 3px var(--blush-2)}
+.stockline.out{color:var(--muted)} .stockline.out::before{background:var(--muted)}
+.buyrow{display:flex;gap:10px;margin-bottom:10px}
+.buyrow .btn{flex:1;min-height:56px;font-size:16px}
+.buyrow .wish2{width:56px;min-height:56px;border-radius:50%;border:1px solid var(--burgundy);background:var(--white);color:var(--burgundy);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.buyrow .wish2 svg{width:22px;height:22px} .buyrow .wish2[aria-pressed="true"] svg{fill:var(--burgundy)}
+.btn[aria-disabled="true"]{background:var(--blush-2);color:var(--muted);pointer-events:none}
+.amz-note{font-size:13px;color:var(--muted);margin:0 0 22px}
+.mini-trust{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:24px}
+.mini-trust div{display:flex;gap:10px;align-items:center;background:var(--white);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.3}
+.mini-trust svg{width:22px;height:22px;color:var(--burgundy);flex:none}
+.acc details{border-top:1px solid var(--line);padding:16px 0}
+.acc details:last-child{border-bottom:1px solid var(--line)}
+.acc summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;font-weight:500;color:var(--burgundy);letter-spacing:.04em}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary::after{content:"+";font-size:20px;line-height:1}
+.acc details[open] summary::after{content:"–"}
+.acc ul{margin:10px 0 0;padding-left:18px} .acc p{margin:10px 0 0;color:var(--ink)}
+.hl{display:inline-block;background:var(--blush-2);color:var(--burgundy);border-radius:999px;padding:4px 12px;font-size:13px;margin:0 6px 6px 0}
+.sticky-buy{display:none}
+@media (max-width:900px){
+  .pd{grid-template-columns:1fr;gap:24px}
+  .gal{grid-template-columns:1fr;position:static}
+  .thumbs{flex-direction:row;order:2;overflow-x:auto}
+  .thumbs button{width:64px;height:64px;flex:none}
+  .sticky-buy{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:45;background:var(--ivory);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom));gap:12px;align-items:center}
+  .sticky-buy .pr{flex:1} .sticky-buy .btn{min-height:48px;padding:0 22px}
+  body.has-sticky .fab{bottom:92px}
+  body.has-sticky footer{padding-bottom:100px}
+}
+
+/* about / policies */
+.prose{max-width:760px}
+.prose h2{font-size:32px;margin:36px 0 10px}
+.prose p,.prose li{font-size:16.5px}
+.prose ul{padding-left:20px}
+.story-hero{background:var(--burgundy);color:var(--ivory);border-radius:28px;padding:56px;display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:center;margin-bottom:48px}
+.story-hero h1{color:var(--ivory);font-size:clamp(36px,4.6vw,58px);font-weight:500}
+.story-hero h1 em{color:var(--blush)}
+.story-hero svg{width:100%;max-width:320px;justify-self:center}
+@media (max-width:860px){.story-hero{grid-template-columns:1fr;padding:36px 26px;text-align:center}}
+.pol-nav{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.pol{scroll-margin-top:170px;border-top:1px solid var(--line);padding-top:8px;margin-top:28px}
+.occ{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:24px 0 40px}
+.occ a{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:24px 18px;text-decoration:none;text-align:center;color:var(--burgundy);transition:background .2s}
+.occ a:hover{background:var(--blush-2)}
+.occ b{display:block;font-family:var(--serif);font-size:26px;font-weight:600}
+.occ small{color:var(--muted)}
+.msearch{display:none;padding:10px 16px;border-top:1px solid var(--line)}
+.msearch.open{display:block}
+.msearch .search{width:100%}
+.search-ic{display:none}
+@media (max-width:860px){.search-ic{display:inline-flex}}
+
+/* floating whatsapp */
+.fab{position:fixed;right:20px;bottom:20px;z-index:50;width:56px;height:56px;border-radius:50%;background:var(--burgundy);color:var(--ivory);border:2px solid var(--blush);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px rgba(0,0,0,.2)}
+.fab svg{width:28px;height:28px}
+.skel{background:linear-gradient(90deg,var(--blush-2),var(--ivory),var(--blush-2));background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){.skel{animation:none}}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--wine);color:var(--blush);padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
-.toast.show{opacity:1}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toast{transition:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="wrap">
-    <a class="brand" href="#/" aria-label="MNS Collections home"><b>MNS</b><span>COLLECTIONS</span></a>
-    <nav class="nav" aria-label="Main">
-      <a href="#/shop" data-route="shop">Shop</a>
-      <a href="#/about" data-route="about">About</a>
-      <a href="#/policies" data-route="policies">Policies</a>
-      <a class="wa" id="navWa" href="#" target="_blank" rel="noopener">WhatsApp</a>
-    </nav>
+<div class="ann" id="ann" role="region" aria-label="Announcements"></div>
+
+<header>
+  <div class="wrap hd">
+    <div class="hd-l">
+      <button class="ic menu-btn" id="menuBtn" aria-label="Menu" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <form class="search desk" role="search" data-search><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input name="q" placeholder="Search earrings, rings…" aria-label="Search" autocomplete="off"></form>
+      <button class="ic search-ic" id="sBtn" aria-label="Search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
+    </div>
+    <a class="logo" href="#/" aria-label="MNS Collections home" id="hdLogo"></a>
+    <div class="hd-r">
+      <a class="ic" href="https://instagram.com/mns_collections_official" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/></svg></a>
+      <a class="ic" href="#/wishlist" aria-label="Wishlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg><span class="n" id="wishN" hidden>0</span></a>
+    </div>
   </div>
+  <div class="msearch" id="msearch"><form class="search" role="search" data-search><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input name="q" placeholder="Search earrings, rings…" aria-label="Search" autocomplete="off"></form></div>
+  <nav class="menu" id="menu" aria-label="Shop by category"><ul id="menuList"></ul></nav>
 </header>
 
-<main id="app" tabindex="-1"></main>
+<main id="home">
+  <!-- HERO -->
+  <section class="hero" aria-label="Featured">
+    <div class="wrap">
+      <div>
+        <div class="eyebrow">MNS Collections · Handpicked jewellery</div>
+        <h1>Style that<br><em>makes you smile.</em></h1>
+        <p>Earrings and more, chosen piece by piece and packed in our signature box. See live stock here and check out securely on Amazon.in.</p>
+        <div class="actions">
+          <a class="btn btn-light" href="#/shop">Shop the collection</a>
+          <a class="btn btn-line" style="color:var(--ivory);box-shadow:inset 0 0 0 1.5px var(--blush)" href="#/shop/combo">Shop combos</a>
+        </div>
+      </div>
+      <div class="hero-art">
+        <div class="arch-ring"></div>
+        <div class="arch" id="heroImg"></div>
+        <div class="hero-tag"><b id="heroFrom">From ₹199</b>with up to <span id="heroOff">50%</span> off MRP</div>
+        <svg class="spark" style="right:-6px;top:30px;width:26px" viewBox="0 0 20 20"><path fill="currentColor" d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2Z"/></svg>
+        <svg class="spark" style="left:6px;top:90px;width:14px" viewBox="0 0 20 20"><path fill="currentColor" d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2Z"/></svg>
+      </div>
+    </div>
+    <div class="dots-nav" aria-hidden="true"><button class="on"></button><button></button><button></button></div>
+  </section>
+
+  <!-- TRUST -->
+  <section class="trust" aria-label="Why shop with us">
+    <div class="wrap"><ul>
+      <li><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.4 3.4 8.1 8 9 4.6-.9 8-4.6 8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span><div><b>Secure checkout</b><span>Pay safely on Amazon.in</span></div></li>
+      <li><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg></span><div><b>Delivered across India</b><span>Track it in Your Orders</span></div></li>
+      <li><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></svg></span><div><b>Easy returns</b><span>Handled through Amazon</span></div></li>
+      <li><span class="ti"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M12 9v12M3 13h18M12 9C10 5 6.5 5 7 7.5S12 9 12 9Zm0 0c2-4 5.5-4 5-1.5S12 9 12 9Z"/></svg></span><div><b>Gift-ready packing</b><span>Every order in an MNS box</span></div></li>
+    </ul></div>
+  </section>
+
+  <!-- CATEGORIES -->
+  <section class="sec" aria-labelledby="catH">
+    <div class="wrap">
+      <div class="center" style="margin-bottom:30px"><div class="eyebrow">Find your style</div><h2 id="catH" style="font-size:clamp(30px,3.6vw,44px);margin-top:6px">Shop by category</h2></div>
+      <div class="cats" id="cats"></div>
+    </div>
+  </section>
+
+  <!-- BESTSELLERS -->
+  <section class="sec" style="padding-top:8px" aria-labelledby="bsH">
+    <div class="wrap">
+      <div class="sec-h"><div><div class="eyebrow">Loved this week</div><h2 id="bsH">Bestsellers</h2></div>
+        <div class="rail-nav"><button aria-label="Previous" data-rail="best" data-d="-1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 6-6 6 6 6"/></svg></button><button aria-label="Next" data-rail="best" data-d="1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m9 6 6 6-6 6"/></svg></button></div></div>
+      <div class="rail" id="best"></div>
+    </div>
+  </section>
+
+  <!-- PRICE BANDS -->
+  <section class="sec" style="background:var(--white)" aria-labelledby="pbH">
+    <div class="wrap">
+      <div class="sec-h"><div><div class="eyebrow">Something for every budget</div><h2 id="pbH">Shop by price</h2></div></div>
+      <div class="bands">
+        <a class="band" href="#/shop?max=199"><small>Under</small><b>₹199</b></a>
+        <a class="band" href="#/shop?max=299"><small>Under</small><b>₹299</b></a>
+        <a class="band" href="#/shop?max=499"><small>Under</small><b>₹499</b></a>
+        <a class="band" href="#/shop/combo"><small>Best value</small><b>Combos</b></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- COMBO + GIFTING -->
+  <section class="sec" aria-label="Combos and gifting">
+    <div class="wrap duo">
+      <div class="panel dark">
+        <svg class="deco" viewBox="0 0 120 120" fill="none" stroke="#F5B8C5" stroke-width="1.4"><circle cx="42" cy="34" r="6"/><path d="M42 40v8"/><path d="M42 48c-12 0-18 14-18 24s8 18 18 18 18-8 18-18-6-24-18-24Z"/><circle cx="82" cy="34" r="6"/><path d="M82 40v8"/><path d="M82 48c-12 0-18 14-18 24s8 18 18 18 18-8 18-18-6-24-18-24Z"/></svg>
+        <div class="eyebrow">Two pairs · One price</div>
+        <h2>Combos that save you more</h2>
+        <p id="comboTxt">Get both colours of a design together and pay less than buying each pair alone.</p>
+        <div><a class="btn btn-light" href="#/shop/combo">Shop combos</a></div>
+      </div>
+      <div class="panel blush">
+        <svg class="deco" viewBox="0 0 120 120" fill="none" stroke="#590D20" stroke-width="1.4"><rect x="22" y="48" width="76" height="56" rx="4"/><path d="M60 48v56M22 64h76M60 48c-8-16-24-16-22-6s22 6 22 6Zm0 0c8-16 24-16 22-6s-22 6-22 6Z"/></svg>
+        <div class="eyebrow">Gifting</div>
+        <h2>Gifts she'll keep forever</h2>
+        <p>Every piece arrives gift-ready in our MNS box. Pick by occasion:</p>
+        <div class="chips"><a href="#/shop">Birthday</a><a href="#/shop">Anniversary</a><a href="#/shop">Rakhi</a><a href="#/shop">Diwali</a><a href="#/shop">Just because</a></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- NEW ARRIVALS -->
+  <section class="sec" style="padding-top:8px" aria-labelledby="naH">
+    <div class="wrap">
+      <div class="sec-h"><div><div class="eyebrow">Just landed</div><h2 id="naH">New arrivals</h2></div><a href="#/shop">View all</a></div>
+      <div class="grid" id="newIn"></div>
+    </div>
+  </section>
+
+  <!-- WHY MNS -->
+  <section class="sec" style="background:var(--white)" aria-labelledby="whyH">
+    <div class="wrap">
+      <div class="center" style="margin-bottom:36px"><div class="eyebrow">The MNS promise</div><h2 id="whyH" style="font-size:clamp(30px,3.6vw,44px);margin-top:6px">Why you'll love MNS</h2></div>
+      <div class="why">
+        <div><div class="wi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6 3h12l3 5-9 13L3 8Z"/><path d="M3 8h18M9 3 8 8l4 13 4-13-1-5"/></svg></div><h3>Handpicked</h3><p>Every design is chosen by us and checked piece by piece before it ships.</p></div>
+        <div><div class="wi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M12 3v18M17 7.5C17 5.6 14.8 4 12 4S7 5.6 7 7.5 9.2 11 12 11.5s5 1.9 5 4S14.8 19 12 19s-5-1.6-5-3.5"/></svg></div><h3>Honest prices</h3><p>Mid-range quality at fair prices — the MRP and your discount, shown upfront.</p></div>
+        <div><div class="wi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M3 11h18M9 7V5a3 3 0 0 1 6 0v2"/></svg></div><h3>Packed with care</h3><p>Branded earring cards, a thank-you note and our signature box — ready to gift.</p></div>
+        <div><div class="wi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M12 21s-7-4.4-9.2-9A5 5 0 0 1 12 7.2 5 5 0 0 1 21.2 12C19 16.6 12 21 12 21Z"/></svg></div><h3>Real people</h3><p>An Indian brand from Bhiwandi. Message us on WhatsApp and a real person replies.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW BUYING WORKS -->
+  <section class="sec" aria-labelledby="howH">
+    <div class="wrap">
+      <div class="sec-h"><div><div class="eyebrow">Simple and safe</div><h2 id="howH">How buying works</h2></div></div>
+      <ol class="how">
+        <li><h3>Pick your piece</h3><p>Choose a design and colour. Stock shown here is live — what you see is what we have.</p></li>
+        <li><h3>Check out on Amazon</h3><p>Tap Buy on Amazon and pay with Amazon's secure checkout — UPI, cards and more.</p></li>
+        <li><h3>Unbox the smile</h3><p>We pack it in our MNS box and ship it. Track it anytime in Your Orders on Amazon.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- INSTAGRAM -->
+  <section class="sec" style="padding-top:8px" aria-labelledby="igH">
+    <div class="wrap">
+      <div class="sec-h"><div><div class="eyebrow">@mns_collections_official</div><h2 id="igH">Styled on Instagram</h2></div><a href="https://instagram.com/mns_collections_official" target="_blank" rel="noopener">Follow us</a></div>
+      <div class="insta" id="insta"></div>
+    </div>
+  </section>
+
+  <!-- RECENTLY VIEWED -->
+  <section class="sec" style="padding-top:8px" id="recentSec" hidden aria-labelledby="rvH">
+    <div class="wrap"><div class="sec-h"><div><div class="eyebrow">Pick up where you left off</div><h2 id="rvH">Recently viewed</h2></div></div><div class="rail" id="recent"></div></div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="sec" style="background:var(--white)" aria-labelledby="faqH">
+    <div class="wrap">
+      <div class="center" style="margin-bottom:24px"><div class="eyebrow">Good to know</div><h2 id="faqH" style="font-size:clamp(30px,3.6vw,44px);margin-top:6px">Questions, answered</h2></div>
+      <div class="faq">
+        <details><summary>Why do I buy on Amazon?</summary><p>Amazon gives you a secure checkout, delivery tracking and an easy returns process. You shop our collection here, then complete the order on Amazon.in.</p></details>
+        <details><summary>Is the stock shown here real?</summary><p>Yes. Stock comes straight from our inventory and updates within minutes. "Only 2 left" means exactly that.</p></details>
+        <details><summary>How long does delivery take?</summary><p>Amazon shows the delivery date for your pincode before you pay. We pack and dispatch orders quickly from Bhiwandi, Maharashtra.</p></details>
+        <details><summary>Can I return a product?</summary><p>Returns follow the policy shown on the product's Amazon page. Start a return from Your Orders on Amazon.</p></details>
+        <details><summary>How do I care for my jewellery?</summary><p>Keep it dry, away from perfume and water, and store it in its pouch or box when you're not wearing it.</p></details>
+        <details><summary>Is this jewellery real gold or silver?</summary><p>No — this is fashion (artificial) jewellery. Each product page lists the material and finish.</p></details>
+      </div>
+    </div>
+  </section>
+</main>
+<main id="page" class="page" hidden><div class="wrap" id="pageIn"></div></main>
 
 <footer>
   <div class="wrap">
-    <div>
-      <h3>MNS Collections</h3>
-      <p>Style that makes you smile. Jewellery delivered across India — buy securely on Amazon.in.</p>
+    <div class="ft">
+      <div>
+        <a class="logo" href="#/" aria-label="MNS Collections home" id="ftLogo"></a>
+        <p style="margin:16px 0 0;max-width:34ch">Handpicked jewellery, packed with care and delivered across India.</p>
+        <div class="soc">
+          <a href="https://instagram.com/mns_collections_official" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/></svg></a>
+          <a id="ftWa" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3Z"/></svg></a>
+        </div>
+      </div>
+      <div><h4>Shop</h4><ul id="ftCats"></ul></div>
+      <div><h4>Help</h4><ul><li><a href="#/policies/shipping">Shipping</a></li><li><a href="#/policies/returns">Returns &amp; refunds</a></li><li><a href="#/policies/care">Jewellery care</a></li><li><a href="#/policies/contact">Contact us</a></li><li><a href="#/about">Our story</a></li><li><a href="#/policies/privacy">Privacy</a></li></ul></div>
+      <div><h4>Visit us</h4><p style="margin:0">MNS Collections<br>Vitthal Nagar, Narpoli,<br>Bhiwandi, Maharashtra 421302</p><p style="margin:12px 0 0"><a href="mailto:naimuddinshaikh74667@gmail.com">naimuddinshaikh74667@gmail.com</a></p></div>
     </div>
-    <div>
-      <h3>Shop</h3>
-      <ul>
-        <li><a href="#/shop">All jewellery</a></li>
-        <span id="footCats"></span>
-      </ul>
-    </div>
-    <div>
-      <h3>Help</h3>
-      <ul>
-        <li><a href="#/policies/shipping">Shipping</a></li>
-        <li><a href="#/policies/returns">Returns &amp; refunds</a></li>
-        <li><a href="#/policies/contact">Contact us</a></li>
-        <li><a href="#/policies/privacy">Privacy</a></li>
-      </ul>
-    </div>
-    <p class="fine">© <span id="yr"></span> MNS Collections. All rights reserved.</p>
+    <div class="fine"><span>© <span id="yr"></span> MNS Collections. All rights reserved.</span><span>Secure checkout on Amazon.in</span></div>
   </div>
 </footer>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<a class="fab" id="fab" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3Z"/></svg></a>
 
 <script>
-/* =========================================================
-   1. YOUR DETAILS
-   ========================================================= */
-const CONFIG = {
-  whatsapp: "918411994164",          // country code + number, no + or spaces — for questions
-  email:    "naimuddinshaikh74667@gmail.com",
-  address:  "MNS Collection, Beside Royal Enterprises, Shop No.3, Chothani Compound, Vitthal Nagar, Narpoli, Bhiwandi, Thane - 421302",
-};
-/* Products, prices, stock and photos come live from MNS Operations.
-   A product shows here once it is live on Amazon (listed with a price and a main photo). */
-const CATALOG_URL = "https://mns-inventory.naimuddinshaikh74667.workers.dev/?action=shopCatalog";
+/* ===== Settings ===== */
+const CONFIG = { whatsapp: "918411994164", instagram: "mns_collections_official",
+  catalog: "https://mns-inventory.naimuddinshaikh74667.workers.dev/?action=shopCatalog" };
+// Top bar messages. Add an offer here when you run one, e.g. "<b>LAUNCH10</b> · 10% off your first order".
+const ANNOUNCE = ["Secure checkout on <b>Amazon.in</b>", "Every order packed in our <b>signature MNS box</b>", "Live stock — <b>what you see is what we have</b>"];
+// Homepage banner photos (upload to /images/ in the repo, then list them here). Empty = product photos are used.
+const BANNERS = [];
+// Menu: categories appear automatically from MNS Operations; these are always shown (in this order) when they have products
+const MENU_ORDER = ["earrings", "rings", "bracelets", "pendants", "necklace-sets", "accessories"];
 
-/* =========================================================
-   Site code
-   ========================================================= */
-let PRODUCTS = null, LOAD_ERR = false;
-const rupee = n => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+/* ===== brand logo (same artwork as the MNS Collections logo) ===== */
+function logoSvg(main, accent, tagline) {
+  const h = tagline ? 232 : 196;
+  return `<svg viewBox="0 0 280 ${h}" role="img" aria-label="MNS Collections${tagline ? " – Style that makes you smile" : ""}">
+  <text x="12" y="92" textLength="256" lengthAdjust="spacing" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="112" fill="${main}">MNS</text>
+  <g transform="translate(12 100)">
+    <path d="M2 4Q128 44 254 4" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M116 26H140L147 34L128 56L109 34Z" fill="${accent}" stroke="${accent}" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M109 34H147M121 26L118 34L128 56L138 34L135 26" fill="none" stroke="${main === '#590D20' ? '#FFF2E8' : main}" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="M160 18L161.9 24.1L168 26L161.9 27.9L160 34L158.1 27.9L152 26L158.1 24.1Z" fill="${main}"/>
+    <path d="M98 40L99 43L102 44L99 45L98 48L97 45L94 44L97 43Z" fill="${main}"/>
+  </g>
+  <text x="12" y="184" textLength="256" lengthAdjust="spacing" font-family="Jost, Futura, sans-serif" font-weight="500" font-size="16" fill="${main}">COLLECTIONS</text>
+  ${tagline ? `<text x="140" y="216" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="500" font-size="23" fill="${main}">Style that makes you smile</text>` : ""}
+</svg>`;
+}
+document.getElementById("hdLogo").innerHTML = logoSvg("#590D20", "#F5B8C5", false);
+document.getElementById("ftLogo").innerHTML = logoSvg("#FFF2E8", "#F5B8C5", true);
+
+/* ===== helpers ===== */
+const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const app = document.getElementById("app");
+const rupee = n => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+const wa = t => `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(t)}`;
 const SWATCH = { gold:"#D4A63A", silver:"#C9CDD2", "rose gold":"#D99A8B", black:"#2B2B2B", white:"#F2EEE8", oxidised:"#6E6A64", green:"#3F8F5B", red:"#B83A3A", blue:"#3A63B8", pink:"#E08AA8", maroon:"#7A1E2C" };
 const swatch = v => v.combo ? "linear-gradient(90deg,#D4A63A 50%,#C9CDD2 50%)" : (SWATCH[String(v.colour || "").toLowerCase()] || "#E9D6DA");
-const cats = () => { const m = new Map(); (PRODUCTS || []).forEach(p => m.set(p.cat, p.category)); return m; };
+const GEM = `<svg viewBox="0 0 54 44" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M13 3H41L51 15L27 41L3 15Z"/><path d="M3 15H51M19 3L15 15L27 41L39 15L35 3"/></svg>`;
+const CAT_ICON = {
+  earrings: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="24" cy="9" r="3"/><path d="M24 12v5"/><path d="M24 17c-7 0-10 9-10 15a10 10 0 0 0 20 0c0-6-3-15-10-15Z"/><circle cx="24" cy="32" r="3"/></svg>`,
+  rings: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="24" cy="30" r="12"/><path d="M18 14h12l3 4-9 6-9-6Z"/></svg>`,
+  bracelets: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><ellipse cx="24" cy="24" rx="16" ry="10"/><ellipse cx="24" cy="24" rx="12" ry="6.5"/><circle cx="24" cy="14" r="2"/></svg>`,
+  pendants: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 8c4 14 28 14 32 0"/><path d="M24 22v3"/><path d="M24 25l-6 8 6 8 6-8Z"/></svg>`,
+  "necklace-sets": `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M6 8c2 18 34 18 36 0"/><path d="M10 14c3 13 25 13 28 0"/><circle cx="24" cy="31" r="3"/></svg>`,
+  accessories: `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M10 30c8-14 20-14 28 0"/><circle cx="16" cy="24" r="2"/><circle cx="24" cy="20" r="2"/><circle cx="32" cy="24" r="2"/></svg>`,
+};
+const iconFor = cat => CAT_ICON[cat] || CAT_ICON[cat.replace(/s$/, "") + "s"] || `<span style="width:44%;color:var(--burgundy)">${GEM}</span>`;
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+let wish = store.get("mns_wish", []);
 
-const GEM = `<svg class="ph" viewBox="0 0 54 44" aria-hidden="true"><path d="M13 3H41L51 15L27 41L3 15Z" fill="#F5B8C5" stroke="#590D20" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 15H51M19 3L15 15L27 41L39 15L35 3" fill="none" stroke="#FFF2E8" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
-const WA_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3Z"/></svg>`;
-const CART_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>`;
+/* ===== data ===== */
+let PRODUCTS = [];
+const stockOf = p => { const ins = p.variants.filter(v => v.stock !== "out"); if (!ins.length) return { s: "out" };
+  const low = ins.filter(v => v.stock === "low"); return low.length === ins.length ? { s: "low", left: Math.max(...low.map(v => v.left)) } : { s: "in" }; };
+const imgsOf = p => p.variants.flatMap(v => v.images || []);
+const minVar = p => p.variants.slice().sort((a, b) => a.price - b.price)[0];
 
-const LOGO = `<svg viewBox="0 0 280 232" role="img" aria-label="MNS Collections – Style that makes you smile">
-  <text x="12" y="92" textLength="256" lengthAdjust="spacing" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="112" fill="#FFF2E8">MNS</text>
-  <g transform="translate(12 100)">
-    <path d="M2 4Q128 44 254 4" fill="none" stroke="#F5B8C5" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M116 26H140L147 34L128 56L109 34Z" fill="#F5B8C5" stroke="#F5B8C5" stroke-width="1.8" stroke-linejoin="round"/>
-    <path d="M109 34H147M121 26L118 34L128 56L138 34L135 26" fill="none" stroke="#FFF2E8" stroke-width="1.1" stroke-linejoin="round"/>
-    <path d="M160 18L161.9 24.1L168 26L161.9 27.9L160 34L158.1 27.9L152 26L158.1 24.1Z" fill="#FFF2E8"/>
-    <path d="M98 40L99 43L102 44L99 45L98 48L97 45L94 44L97 43Z" fill="#FFF2E8"/>
-  </g>
-  <text x="12" y="184" textLength="256" lengthAdjust="spacing" font-family="Jost, Futura, sans-serif" font-weight="500" font-size="16" fill="#FFF2E8">COLLECTIONS</text>
-  <text x="140" y="216" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="500" font-size="23" fill="#FFF2E8">Style that makes you smile</text>
-</svg>`;
-
-function waLink(text){ return `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(text)}`; }
-function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),2200); }
-
-const stockBadge = v => v.stock === "out" ? `<span class="sb out">Out of stock</span>` : v.stock === "low" ? `<span class="sb low">Only ${v.left} left</span>` : `<span class="sb">In stock</span>`;
-const priceHtml = v => `${rupee(v.price)}${v.mrp ? `<span class="mrp">${rupee(v.mrp)}</span><span class="off">${Math.round((1 - v.price / v.mrp) * 100)}% off</span>` : ""}`;
-function famStock(p){
-  const inS = p.variants.filter(v => v.stock !== "out");
-  if (!inS.length) return { stock: "out" };
-  const low = inS.filter(v => v.stock === "low");
-  return low.length === inS.length ? { stock: "low", left: Math.max(...low.map(v => v.left)) } : { stock: "in" };
-}
-function card(p){
-  const prices = p.variants.map(v => v.price), min = Math.min(...prices);
-  const v0 = p.variants.find(v => v.price === min);
-  const img = (p.variants.find(v => v.images.length) || {}).images?.[0];
-  const st = famStock(p);
-  return `<a class="card ${st.stock === "out" ? "soldout" : ""}" href="#/product/${esc(p.id)}">
-    <div class="frame">${img ? `<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">` : GEM}${st.stock !== "in" ? stockBadge(st) : ""}</div>
-    <h3>${esc(p.name)}</h3>
-    <div class="price">${prices.length > 1 && Math.max(...prices) !== min ? "From " : ""}${priceHtml(v0)}</div>
-    ${p.variants.length > 1 ? `<div class="dots" aria-label="${p.variants.length} options">${p.variants.map(v => `<i title="${esc(v.label)}" style="background:${swatch(v)}"></i>`).join("")}</div>` : `<div class="cat">${esc(p.category)}</div>`}
+function card(p, only) {
+  const v = only || minVar(p), st = only ? { s: only.stock, left: only.left } : stockOf(p), imgs = only && only.images.length ? only.images : imgsOf(p);
+  const multiPrice = !only && new Set(p.variants.map(x => x.price)).size > 1;
+  const off = v.mrp ? Math.round((1 - v.price / v.mrp) * 100) : 0;
+  const badge = st.s === "out" ? `<span class="badge out">Sold out</span>` : st.s === "low" ? `<span class="badge low">Only ${st.left} left</span>` : p.isNew ? `<span class="badge">New</span>` : "";
+  return `<a class="pc" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
+    <div class="p-img">${imgs[0] ? `<img src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">${imgs[1] ? `<img class="alt" src="${esc(imgs[1])}" alt="" loading="lazy">` : ""}` : `<span class="ph">${GEM}</span>`}${badge}
+      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div>
+    <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
+    <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
+    ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map(x => `<i title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
   </a>`;
 }
-const skeleton = n => `<div class="grid">${Array.from({ length: n }, () => `<div><div class="frame skel"></div><div class="skel" style="height:18px;margin-top:12px;width:70%"></div><div class="skel" style="height:14px;margin-top:8px;width:40%"></div></div>`).join("")}</div>`;
-const loadError = () => `<p>We couldn't load the collection right now. Please refresh the page, or <a href="${waLink("Hi MNS Collections, I'd like to see your designs.")}" target="_blank" rel="noopener">message us on WhatsApp</a>.</p>`;
 
-/* Pages */
-function home(){
-  const list = PRODUCTS || [];
-  const featured = list.filter(p => famStock(p).stock !== "out").slice(0, 4);
-  const min = list.length ? Math.min(...list.flatMap(p => p.variants.map(v => v.price))) : 0;
-  return `
-  <div class="hero"><div class="wrap">
-    <div>
-      <h1>Jewellery that makes you smile</h1>
-      <p>${min ? `Earrings and more from ${rupee(min)}. ` : ""}Pick your favourite, see what's in stock, and buy securely on Amazon.in.</p>
-      <div class="actions">
-        <a class="btn btn-light" href="#/shop">Shop the collection</a>
-        <a class="btn btn-outline" style="color:var(--blush);box-shadow:inset 0 0 0 1.5px var(--rose-soft)" href="${waLink("Hi MNS Collections, I have a question.")}" target="_blank" rel="noopener">${WA_ICON} Ask us anything</a>
-      </div>
+function render() {
+  // menu + categories
+  const cats = new Map(); PRODUCTS.forEach(p => { if (!cats.has(p.cat)) cats.set(p.cat, { name: p.category, n: 0, img: imgsOf(p)[0] }); cats.get(p.cat).n++; });
+  const order = [...cats.keys()].sort((a, b) => ((MENU_ORDER.indexOf(a) + 1 || 99) - (MENU_ORDER.indexOf(b) + 1 || 99)) || a.localeCompare(b));
+  $("menuList").innerHTML = `<li><a href="#/shop">Shop all</a></li>` + order.map(k => `<li><a href="#/shop/${esc(k)}">${esc(cats.get(k).name)}</a></li>`).join("") +
+    `<li><a href="#/shop/combo">Combos</a></li><li><a href="#/shop?max=299">Under ₹299</a></li><li><a href="#/gifting">Gifting<span class="soon">SOON</span></a></li><li><a href="#/about">Our story</a></li>`;
+  $("cats").innerHTML = order.map(k => { const c = cats.get(k); return `<a class="cat" href="#/shop/${esc(k)}"><div class="c-img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : iconFor(k)}</div><h3>${esc(c.name)}</h3><small>${c.n} design${c.n > 1 ? "s" : ""}</small></a>`; }).join("")
+    + `<a class="cat" href="#/shop/combo"><div class="c-img" style="background:var(--burgundy);color:var(--blush)"><span style="width:44%">${GEM}</span></div><h3>Combos</h3><small>Best value</small></a>`;
+  $("ftCats").innerHTML = `<li><a href="#/shop">All jewellery</a></li>` + order.map(k => `<li><a href="#/shop/${esc(k)}">${esc(cats.get(k).name)}</a></li>`).join("") + `<li><a href="#/shop/combo">Combos</a></li>`;
+  // rails
+  const inStock = PRODUCTS.filter(p => stockOf(p).s !== "out");
+  $("best").innerHTML = (inStock.length ? inStock : PRODUCTS).slice(0, 8).map(p => card(p)).join("");
+  $("newIn").innerHTML = PRODUCTS.slice().reverse().slice(0, 4).map(p => card({ ...p, isNew: true })).join("");
+  // hero
+  const all = PRODUCTS.flatMap(p => p.variants);
+  if (all.length) {
+    $("heroFrom").textContent = "From " + rupee(Math.min(...all.map(v => v.price)));
+    const offs = all.filter(v => v.mrp).map(v => Math.round((1 - v.price / v.mrp) * 100));
+    if (offs.length) $("heroOff").textContent = Math.max(...offs) + "%";
+    const heroImgs = BANNERS.length ? BANNERS : PRODUCTS.map(p => imgsOf(p)[0]).filter(Boolean).slice(0, 3);
+    startHero(heroImgs);
+    // combo savings from real prices
+    const saves = PRODUCTS.map(p => { const c = p.variants.find(v => v.combo), singles = p.variants.filter(v => !v.combo); return c && singles.length > 1 ? singles.reduce((s, v) => s + v.price, 0) - c.price : 0; }).filter(x => x > 0);
+    if (saves.length) $("comboTxt").textContent = `Get both colours of a design together and save up to ${rupee(Math.max(...saves))} compared with buying each pair alone.`;
+  }
+  // instagram placeholders use product photos until real posts are added
+  const ig = imgsOf({ variants: all }).slice(0, 6);
+  $("insta").innerHTML = Array.from({ length: 6 }, (_, i) => `<a href="https://instagram.com/${CONFIG.instagram}" target="_blank" rel="noopener" aria-label="Instagram post">${ig[i] ? `<img src="${esc(ig[i])}" alt="" loading="lazy">` : `<span style="width:30%">${GEM}</span>`}</a>`).join("");
+  $("wishN").textContent = wish.length; $("wishN").hidden = !wish.length;
+}
+
+
+/* ===== hero carousel ===== */
+let heroT = null;
+function startHero(imgs) {
+  const box = $("heroImg"), dots = document.querySelector(".dots-nav");
+  if (!imgs.length) { box.innerHTML = `<span style="width:40%;color:var(--burgundy)">${GEM}</span>`; dots.hidden = true; return; }
+  let i = 0;
+  const show = () => { box.innerHTML = `<img src="${esc(imgs[i])}" alt="MNS Collections jewellery">`; dots.innerHTML = imgs.map((_, j) => `<button class="${j === i ? "on" : ""}" data-hero="${j}" aria-label="Banner ${j + 1}"></button>`).join(""); };
+  dots.hidden = imgs.length < 2; dots.removeAttribute("aria-hidden"); show();
+  clearInterval(heroT); if (imgs.length > 1) heroT = setInterval(() => { i = (i + 1) % imgs.length; show(); }, 5000);
+  dots.onclick = e => { const b = e.target.closest("[data-hero]"); if (b) { i = Number(b.dataset.hero); show(); } };
+}
+
+/* ===== pages ===== */
+let loaded = false;
+const byId = id => PRODUCTS.find(p => p.id === id);
+const catName = k => (PRODUCTS.find(p => p.cat === k) || {}).category || k;
+const crumbs = list => `<nav class="crumbs" aria-label="Breadcrumb">${list.map((c, i) => i < list.length - 1 ? `<a href="${c[1]}">${esc(c[0])}</a><span>/</span>` : `<span>${esc(c[0])}</span>`).join("")}</nav>`;
+const emptyBox = (h, t, btn) => `<div class="empty"><h2>${h}</h2><p>${t}</p>${btn || `<a class="btn btn-dark" href="#/shop">Shop the collection</a>`}</div>`;
+const loading = () => `<div class="grid">${Array.from({ length: 8 }, () => `<div><div class="skel" style="aspect-ratio:4/5;border-radius:18px"></div><div class="skel" style="height:16px;margin-top:12px;width:70%;border-radius:6px"></div></div>`).join("")}</div>`;
+const colourOf = v => v.combo ? "" : (v.colour || v.label || "");
+
+function shopPage(cat, q) {
+  if (!loaded) return loading();
+  const isCombo = cat === "combo", search = (q.get("q") || "").trim().toLowerCase();
+  const max = Number(q.get("max")) || 0, sort = q.get("sort") || "featured", colour = q.get("colour") || "", inOnly = q.get("instock") === "1";
+  let items = isCombo ? PRODUCTS.filter(p => p.variants.some(v => v.combo)).map(p => ({ p, v: p.variants.find(v => v.combo) }))
+    : PRODUCTS.filter(p => !cat || p.cat === cat).map(p => ({ p, v: null }));
+  if (search) items = items.filter(({ p }) => (p.name + " " + p.category + " " + p.variants.map(v => v.label + " " + v.colour).join(" ") + " " + p.description).toLowerCase().includes(search));
+  const priceOf = it => (it.v || minVar(it.p)).price, offOf = it => { const v = it.v || minVar(it.p); return v.mrp ? 1 - v.price / v.mrp : 0; };
+  const stockS = it => it.v ? it.v.stock : stockOf(it.p).s;
+  if (max) items = items.filter(it => priceOf(it) <= max);
+  if (colour) items = items.filter(({ p, v }) => (v ? [v] : p.variants).some(x => colourOf(x).toLowerCase() === colour.toLowerCase()));
+  if (inOnly) items = items.filter(it => stockS(it) !== "out");
+  if (sort === "low") items.sort((a, b) => priceOf(a) - priceOf(b));
+  if (sort === "high") items.sort((a, b) => priceOf(b) - priceOf(a));
+  if (sort === "off") items.sort((a, b) => offOf(b) - offOf(a));
+  if (sort === "featured") items.sort((a, b) => (stockS(a) === "out") - (stockS(b) === "out"));
+  const colours = [...new Set(PRODUCTS.flatMap(p => p.variants.map(colourOf)).filter(Boolean))];
+  const link = ch => { const n = new URLSearchParams(q); Object.entries(ch).forEach(([k, v]) => v ? n.set(k, v) : n.delete(k)); const qs = n.toString(); return `#/shop${cat ? "/" + cat : ""}${qs ? "?" + qs : ""}`; };
+  const title = search ? `Results for “${esc(q.get("q"))}”` : isCombo ? "Combos" : cat ? esc(catName(cat)) : max ? `Under ${rupee(max)}` : "All jewellery";
+  const sub = isCombo ? "Both colours of a design together — better value than two single pairs." : search ? "" : "Live stock. Secure checkout on Amazon.in.";
+  return `${crumbs([["Home", "#/"], ["Shop", "#/shop"]].concat(cat || search ? [[isCombo ? "Combos" : search ? "Search" : catName(cat), ""]] : []))}
+    <h1 class="page-title">${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ""}
+    <div class="fbar">
+      <a class="pill" href="#/shop${q.toString() ? "?" + q : ""}" aria-pressed="${!cat}">All</a>
+      ${[...new Set(PRODUCTS.map(p => p.cat))].map(k => `<a class="pill" href="#/shop/${esc(k)}${q.toString() ? "?" + q : ""}" aria-pressed="${cat === k}">${esc(catName(k))}</a>`).join("")}
+      <a class="pill" href="#/shop/combo" aria-pressed="${isCombo}">Combos</a>
+      <span class="grow"></span>
+      <select class="sel" aria-label="Price" data-f="max"><option value="">Any price</option>${[199, 299, 499].map(m => `<option value="${m}" ${max === m ? "selected" : ""}>Under ₹${m}</option>`).join("")}</select>
+      ${colours.length > 1 ? `<select class="sel" aria-label="Colour" data-f="colour"><option value="">Any colour</option>${colours.map(c => `<option ${c.toLowerCase() === colour.toLowerCase() ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>` : ""}
+      <a class="pill" href="${link({ instock: inOnly ? "" : "1" })}" aria-pressed="${inOnly}">In stock</a>
+      <select class="sel" aria-label="Sort" data-f="sort">${[["featured", "Featured"], ["low", "Price: low to high"], ["high", "Price: high to low"], ["off", "Biggest discount"]].map(([k, l]) => `<option value="${k}" ${sort === k ? "selected" : ""}>${l}</option>`).join("")}</select>
     </div>
-    ${LOGO}
-  </div></div>
-
-  <section><div class="wrap">
-    <div class="section-head"><h2>New in</h2><a href="#/shop">See all jewellery</a></div>
-    ${PRODUCTS ? (featured.length ? `<div class="grid">${featured.map(card).join("")}</div>` : `<p>New designs are on their way. <a href="${waLink("Hi MNS Collections, tell me when new designs arrive.")}" target="_blank" rel="noopener">Ask us on WhatsApp</a>.</p>`) : LOAD_ERR ? loadError() : skeleton(4)}
-  </div></section>
-
-  <section style="background:var(--petal)"><div class="wrap">
-    <h2>How buying works</h2>
-    <ol class="steps">
-      <li><h3>Choose your piece</h3><p>Browse the shop, pick a colour and see if it's in stock.</p></li>
-      <li><h3>Buy on Amazon</h3><p>Tap <b>Buy on Amazon</b> to open the product on Amazon.in and check out with Amazon's secure payment.</p></li>
-      <li><h3>We pack and ship</h3><p>Your order is packed in an MNS Collections box. Track it anytime in Your Orders on Amazon.</p></li>
-    </ol>
-  </div></section>`;
+    <p class="count">${items.length} design${items.length === 1 ? "" : "s"}</p>
+    ${items.length ? `<div class="grid">${items.map(({ p, v }) => card(p, v)).join("")}</div>`
+      : emptyBox("Nothing here yet", search ? "Try another word, or browse the full collection." : "No designs match these filters right now. New pieces arrive often.", `<a class="btn btn-dark" href="#/shop">See all jewellery</a>`)}`;
 }
 
-function shop(cat){
-  if (!PRODUCTS) return `<section><div class="wrap"><h1>Shop</h1>${LOAD_ERR ? loadError() : skeleton(8)}</div></section>`;
-  const cm = cats();
-  const list = cat && cm.has(cat) ? PRODUCTS.filter(p => p.cat === cat) : PRODUCTS;
-  const btn = (key,label) => `<button type="button" data-cat="${esc(key)}" aria-pressed="${(cat && cm.has(cat) ? cat : "")===key}">${esc(label)}</button>`;
-  return `<section><div class="wrap">
-    <h1>Shop</h1>
-    ${cm.size > 1 ? `<div class="filters" role="group" aria-label="Filter by type">${btn("","All")}${[...cm].map(([k,v])=>btn(k,v)).join("")}</div>` : ""}
-    ${list.length ? `<div class="grid">${list.map(card).join("")}</div>`
-      : `<p>New designs are on their way. <a href="${waLink("Hi MNS Collections, tell me when new designs arrive.")}" target="_blank" rel="noopener">Ask us on WhatsApp</a>.</p>`}
-  </div></section>`;
-}
-
-let curV = 0, curImg = 0;
-function product(id, vsku){
-  if (!PRODUCTS) return `<section><div class="wrap">${LOAD_ERR ? loadError() : `<div class="pd"><div class="gal-main skel"></div><div><div class="skel" style="height:40px;width:70%"></div></div></div>`}</div></section>`;
-  const p = PRODUCTS.find(x => x.id === id);
-  if (!p) return notFound();
+let pv = { p: null, v: 0, img: 0 };
+const ICON = {
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.4 3.4 8.1 8 9 4.6-.9 8-4.6 8-9V6Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>`,
+  truck: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></svg>`,
+  ret: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5"/><path d="M4 4v4.5h4.5"/></svg>`,
+  gift: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M12 9v12M3 13h18M12 9C10 5 6.5 5 7 7.5S12 9 12 9Zm0 0c2-4 5.5-4 5-1.5S12 9 12 9Z"/></svg>`,
+  heart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg>`,
+  cart: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>`,
+};
+function productPage(id, vsku) {
+  if (!loaded) return `<div class="pd"><div class="skel" style="aspect-ratio:1;border-radius:22px"></div><div><div class="skel" style="height:44px;width:80%;border-radius:8px"></div></div></div>`;
+  const p = byId(id); if (!p) return null;
   const vi = p.variants.findIndex(v => v.sku.toLowerCase() === String(vsku || "").toLowerCase());
-  curV = vi >= 0 ? vi : Math.max(0, p.variants.findIndex(v => v.stock !== "out")); curImg = 0;
-  return `<section><div class="wrap">
-    <a class="back" href="#/shop">Back to shop</a>
-    <div class="pd">
-      <div><div class="gal-main" id="galMain"></div><div class="thumbs" id="thumbs"></div></div>
-      <div>
-        <div class="cat">${esc(p.category)}</div>
-        <h1>${esc(p.name)}</h1>
-        <span class="price" id="pdPrice"></span>
-        ${p.variants.length > 1 ? `<div class="cat" style="margin-bottom:4px">Choose</div><div class="variants" role="group" aria-label="Options">${p.variants.map((v, i) => `<button type="button" data-v="${i}" class="${v.stock === "out" ? "out" : ""}"><i style="background:${swatch(v)}"></i>${esc(v.combo ? `Combo (${v.colour || "both"})` : v.label)}</button>`).join("")}</div>` : ""}
-        <div class="stockline" id="pdStock"></div>
-        <div class="buy"><a class="btn btn-amazon" id="amzBuy" target="_blank" rel="noopener">${CART_ICON} Buy on Amazon</a></div>
-        <p class="note">Opens this product on Amazon.in. The final price and delivery date are shown on Amazon at checkout.</p>
-        ${p.highlights ? `<p><b>${esc(p.highlights)}</b></p>` : ""}
-        ${p.bullets.length ? `<ul class="feat">${p.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}
-        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
-        <p class="note">Questions about this piece? <a href="${waLink(`Hi MNS Collections, I have a question about ${p.name} (${p.sku}).`)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
+  pv = { p, v: vi >= 0 ? vi : Math.max(0, p.variants.findIndex(v => v.stock !== "out")), img: 0 };
+  const recent = store.get("mns_recent", []).filter(x => x !== p.id); store.set("mns_recent", [p.id, ...recent].slice(0, 12));
+  const related = PRODUCTS.filter(x => x.id !== p.id && x.cat === p.cat).concat(PRODUCTS.filter(x => x.id !== p.id && x.cat !== p.cat)).slice(0, 4);
+  return `${crumbs([["Home", "#/"], [p.category, "#/shop/" + p.cat], [p.name, ""]])}
+  <div class="pd">
+    <div class="gal"><div class="thumbs" id="thumbs"></div><div class="gal-main" id="galMain" title="Click to zoom"></div></div>
+    <div>
+      <div class="eyebrow">${esc(p.category)}</div>
+      <h1>${esc(p.name)}</h1>
+      <div class="pr" id="pdPrice"></div>
+      <div class="tax">MRP inclusive of all taxes</div>
+      ${p.variants.length > 1 ? `<div class="opt-h">Choose: <span id="optName" style="color:var(--burgundy);letter-spacing:.05em;text-transform:none"></span></div>
+        <div class="opts">${p.variants.map((v, i) => `<button type="button" data-opt="${i}" class="${v.stock === "out" ? "out" : ""}"><i style="background:${swatch(v)}"></i>${esc(v.combo ? "Combo" + (v.colour ? " (" + v.colour + ")" : "") : v.label)}</button>`).join("")}</div>` : ""}
+      <div class="stockline" id="pdStock"></div>
+      <div class="buyrow"><a class="btn btn-dark" id="amzBuy" target="_blank" rel="noopener"></a>
+        <button class="wish2" data-wish="${esc(p.id)}" aria-pressed="${wish.includes(p.id)}" aria-label="Save to wishlist">${ICON.heart}</button></div>
+      <p class="amz-note">Opens this piece on Amazon.in — pay with UPI, cards and more. Final price and delivery date are shown on Amazon.</p>
+      <div class="mini-trust">
+        <div>${ICON.shield}<span>Secure checkout<br>on Amazon.in</span></div><div>${ICON.truck}<span>Delivered<br>across India</span></div>
+        <div>${ICON.ret}<span>Easy returns<br>through Amazon</span></div><div>${ICON.gift}<span>Gift-ready<br>MNS box</span></div>
+      </div>
+      <div class="acc">
+        ${p.highlights || p.bullets.length ? `<details open><summary>Highlights</summary>${p.highlights ? `<p>${p.highlights.split(/,\s*/).map(h => `<span class="hl">${esc(h)}</span>`).join("")}</p>` : ""}${p.bullets.length ? `<ul>${p.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}</details>` : ""}
+        ${p.description ? `<details ${p.highlights || p.bullets.length ? "" : "open"}><summary>Description</summary><p>${esc(p.description)}</p></details>` : ""}
+        <details><summary>Jewellery care</summary><ul><li>Keep away from water, perfume, sweat and lotions.</li><li>Put it on after make-up and perfume; take it off before bathing or sleeping.</li><li>Wipe gently with a soft dry cloth and store it in its pouch or box.</li></ul></details>
+        <details><summary>Delivery &amp; returns</summary><p>Delivered across India in our MNS box. Amazon shows the delivery date for your pincode before you pay, and returns follow the policy on the product's Amazon page.</p></details>
+        <details><summary>Questions?</summary><p><a href="${wa(`Hi MNS Collections, I have a question about ${p.name} (${p.sku}).`)}" target="_blank" rel="noopener">Message us on WhatsApp</a> — a real person replies.</p></details>
       </div>
     </div>
-  </div></section>`;
+  </div>
+  ${related.length ? `<section style="padding:64px 0 0"><div class="sec-h"><div><div class="eyebrow">Complete the look</div><h2>You may also like</h2></div></div><div class="grid">${related.map(x => card(x)).join("")}</div></section>` : ""}
+  <div class="sticky-buy" id="stickyBuy"><div class="pr" id="stPrice"></div><a class="btn btn-dark" id="stBuy" target="_blank" rel="noopener"></a></div>`;
 }
-function wireProduct(id){
-  const p = PRODUCTS && PRODUCTS.find(x=>x.id===id); if(!p) return;
+function wireProduct() {
+  const p = pv.p; if (!p) return;
+  document.body.classList.add("has-sticky");
   const upd = () => {
-    const v = p.variants[curV];
-    const imgs = v.images.length ? v.images : [];
-    curImg = Math.min(curImg, Math.max(0, imgs.length - 1));
-    document.getElementById("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[curImg])}" alt="${esc(p.name + " – " + v.label)}">` : GEM;
-    document.getElementById("thumbs").innerHTML = imgs.length > 1 ? imgs.map((u, i) => `<button type="button" data-i="${i}" aria-pressed="${i === curImg}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("") : "";
-    document.getElementById("pdPrice").innerHTML = priceHtml(v);
-    document.getElementById("pdStock").innerHTML = stockBadge(v);
-    const buy = document.getElementById("amzBuy");
-    buy.href = v.url;
-    buy.setAttribute("aria-disabled", v.stock === "out");
-    buy.innerHTML = v.stock === "out" ? "Out of stock" : `${CART_ICON} Buy on Amazon`;
-    document.querySelectorAll(".variants button").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.v) === curV));
+    const v = p.variants[pv.v], imgs = v.images || [];
+    pv.img = Math.min(pv.img, Math.max(0, imgs.length - 1));
+    $("galMain").classList.remove("zoom");
+    $("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[pv.img])}" alt="${esc(p.name + " – " + v.label)}">` : `<span class="ph">${GEM}</span>`;
+    $("thumbs").innerHTML = imgs.length > 1 ? imgs.map((u, i) => `<button type="button" data-th="${i}" aria-pressed="${i === pv.img}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("") : "";
+    const price = `<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${Math.round((1 - v.price / v.mrp) * 100)}% off</span>` : ""}`;
+    $("pdPrice").innerHTML = price; $("stPrice").innerHTML = price;
+    const sl = $("pdStock"); sl.className = "stockline " + v.stock;
+    sl.textContent = v.stock === "out" ? "Out of stock — message us to know when it's back" : v.stock === "low" ? `Hurry — only ${v.left} left in stock` : "In stock, ready to ship";
+    for (const b of [$("amzBuy"), $("stBuy")]) { b.href = v.url; b.setAttribute("aria-disabled", v.stock === "out"); b.innerHTML = v.stock === "out" ? "Out of stock" : `${ICON.cart} Buy on Amazon`; }
+    if ($("optName")) $("optName").textContent = v.combo ? "Combo" + (v.colour ? " – " + v.colour : "") : v.label;
+    document.querySelectorAll("[data-opt]").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.opt) === pv.v));
   };
-  document.querySelectorAll(".variants button").forEach(b => b.onclick = () => { curV = Number(b.dataset.v); curImg = 0; history.replaceState(null, "", `#/product/${p.id}/${p.variants[curV].sku.toLowerCase()}`); upd(); });
-  document.getElementById("thumbs").onclick = e => { const b = e.target.closest("[data-i]"); if (b) { curImg = Number(b.dataset.i); upd(); } };
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => { pv.v = Number(b.dataset.opt); pv.img = 0; history.replaceState(null, "", `#/product/${p.id}/${p.variants[pv.v].sku.toLowerCase()}`); upd(); });
+  $("thumbs").onclick = e => { const b = e.target.closest("[data-th]"); if (b) { pv.img = Number(b.dataset.th); upd(); } };
+  $("galMain").onclick = e => { const g = $("galMain"), im = g.querySelector("img"); if (!im) return; const r = g.getBoundingClientRect();
+    im.style.transformOrigin = `${(e.clientX - r.left) / r.width * 100}% ${(e.clientY - r.top) / r.height * 100}%`; g.classList.toggle("zoom"); };
+  $("galMain").onmousemove = e => { const g = $("galMain"); if (!g.classList.contains("zoom")) return; const r = g.getBoundingClientRect(), im = g.querySelector("img");
+    im.style.transformOrigin = `${(e.clientX - r.left) / r.width * 100}% ${(e.clientY - r.top) / r.height * 100}%`; };
   upd();
 }
 
-function about(){
-  return `<section><div class="wrap">
-    <h1>About MNS Collections</h1>
-    <p>MNS Collections brings together jewellery at prices that make it easy to treat yourself or someone you love. Every order is placed on Amazon.in, so you get Amazon's secure checkout and can track your delivery in Your Orders.</p>
-    <p>From kundan sets for weddings and festivals to light earrings for college and office, every piece is chosen to look good and feel comfortable.</p>
-    <p>Our promise is simple, and it's in our name: style that makes you smile.</p>
-    <p><a class="btn btn-primary" href="#/shop">Shop the collection</a></p>
-  </div></section>`;
+function wishlistPage() {
+  if (!loaded) return loading();
+  const items = wish.map(byId).filter(Boolean);
+  return `${crumbs([["Home", "#/"], ["Wishlist", ""]])}<h1 class="page-title">Your wishlist</h1><p class="page-sub">Saved on this device. Tap the heart on any piece to save it.</p>
+    ${items.length ? `<div class="grid">${items.map(p => card(p)).join("")}</div>` : emptyBox("Nothing saved yet", "Tap the heart on any design to keep it here for later.")}`;
 }
 
-function policies(){
-  const ph = t => `<span class="ph-text">${t}</span>`;
-  return `<section><div class="wrap">
-    <h1>Policies</h1>
-    <nav class="policy-nav" aria-label="Policies">
-      <a href="#/policies/shipping">Shipping</a><a href="#/policies/returns">Returns &amp; refunds</a>
-      <a href="#/policies/terms">Terms</a><a href="#/policies/privacy">Privacy</a><a href="#/policies/contact">Contact</a>
-    </nav>
-
-    <div class="policy" id="shipping"><h2>Shipping policy</h2>
-      <ul>
-        <li>All orders are placed on Amazon.in. The delivery date and any delivery charge are shown on Amazon before you buy.</li>
-        <li>We ship across India and pack every order in an MNS Collections box.</li>
-        <li>Track your order anytime in Your Orders on Amazon.</li>
-      </ul></div>
-
-    <div class="policy" id="returns"><h2>Returns &amp; refunds</h2>
-      <ul>
-        <li>Returns and refunds follow the return policy shown on the product's Amazon page.</li>
-        <li>To return an item or report a problem, go to Your Orders on Amazon and choose the order.</li>
-        <li>Refunds are processed by Amazon to your original payment method.</li>
-        <li>Need help? Message us on WhatsApp — please keep an unboxing video if an item arrives damaged.</li>
-      </ul></div>
-
-    <div class="policy" id="terms"><h2>Terms of use</h2>
-      <ul>
-        <li>All products are artificial (imitation) jewellery. Colours may look slightly different in person due to lighting and screens.</li>
-        <li>Prices are in Indian Rupees and may change without notice. The price shown on Amazon at checkout applies.</li>
-        <li>Stock shown on this website is updated regularly; Amazon confirms availability when you order.</li>
-        <li>This website is operated by MNS Collections.</li>
-      </ul></div>
-
-    <div class="policy" id="privacy"><h2>Privacy policy</h2>
-      <ul>
-        <li>This website doesn't ask for your personal details. Orders and payments happen on Amazon.in under Amazon's privacy notice.</li>
-        <li>We receive only what Amazon shares with sellers to deliver your order, and use it only for that.</li>
-        <li>If you message us on WhatsApp, we use your number only to reply to you.</li>
-        <li>To have your details deleted, message us on WhatsApp or email us.</li>
-      </ul></div>
-
-    <div class="policy" id="contact"><h2>Contact us</h2>
-      <ul>
-        <li>WhatsApp: <a href="${waLink("Hi MNS Collections")}" target="_blank" rel="noopener">+${CONFIG.whatsapp}</a></li>
-        <li>Email: <a href="mailto:${CONFIG.email}">${CONFIG.email}</a></li>
-        <li>Address: ${CONFIG.address}</li>
-      </ul></div>
-  </div></section>`;
+function giftingPage() {
+  const under = m => loaded ? PRODUCTS.filter(p => minVar(p).price <= m && stockOf(p).s !== "out").slice(0, 4) : [];
+  const picks = under(299);
+  return `${crumbs([["Home", "#/"], ["Gifting", ""]])}
+    <div class="story-hero"><div><div class="eyebrow" style="color:var(--blush)">Gifting</div><h1>Gifts that <em>make her smile.</em></h1>
+      <p>Every MNS piece arrives gift-ready — branded earring card, thank-you note and our signature box. Our full gifting store, with gift sets by occasion and budget, is coming soon.</p>
+      <a class="btn btn-light" href="#/shop">Shop gifts now</a></div>${logoSvg("#FFF2E8", "#F5B8C5", true)}</div>
+    <h2 style="font-size:36px">Shop by budget</h2>
+    <div class="occ"><a href="#/shop?max=199"><b>Under ₹199</b><small>Little surprises</small></a><a href="#/shop?max=299"><b>Under ₹299</b><small>Best-loved gifts</small></a><a href="#/shop?max=499"><b>Under ₹499</b><small>Make it special</small></a><a href="#/shop/combo"><b>Combos</b><small>Two pairs, one box</small></a></div>
+    <h2 style="font-size:36px">Shop by occasion</h2>
+    <div class="occ">${["Birthday", "Anniversary", "Rakhi", "Diwali", "Bridesmaids", "Just because"].map(o => `<a href="#/shop?sort=featured"><b style="font-size:22px">${o}</b><small>Browse ideas</small></a>`).join("")}</div>
+    ${picks.length ? `<div class="sec-h"><div><div class="eyebrow">Under ₹299</div><h2>Easy gift picks</h2></div><a href="#/shop?max=299">View all</a></div><div class="grid">${picks.map(p => card(p)).join("")}</div>` : ""}`;
 }
 
-function notFound(){
-  return `<section><div class="wrap"><h1>Page not found</h1><p>This link may be old or mistyped. <a href="#/shop">Go to the shop</a> to see all jewellery.</p></div></section>`;
+function aboutPage() {
+  return `${crumbs([["Home", "#/"], ["Our story", ""]])}
+    <div class="story-hero"><div><div class="eyebrow" style="color:var(--blush)">Our story</div><h1>Style that <em>makes you smile.</em></h1>
+      <p>MNS Collections is a jewellery brand from Bhiwandi, Maharashtra, made for women who want pieces that look beautiful, feel comfortable and are fairly priced.</p></div>${logoSvg("#FFF2E8", "#F5B8C5", true)}</div>
+    <div class="prose">
+      <h2>What we believe</h2>
+      <p>Jewellery should make you feel good the moment you put it on — at a college lecture, a family function or a Friday night out. That small smile in the mirror is what we design for.</p>
+      <h2>Handpicked, piece by piece</h2>
+      <p>We choose every design ourselves and check each piece before it's packed. If we wouldn't wear it or gift it, it doesn't go on our shelf.</p>
+      <h2>Honest from the start</h2>
+      <p>You see the real MRP, the real discount and the real stock — "only 2 left" means exactly that. Checkout happens on Amazon.in, so payment, delivery tracking and returns are safe and familiar.</p>
+      <h2>Packed with care</h2>
+      <p>Every order is packed in our signature MNS box with branded earring cards and a thank-you note — ready to gift, or to keep for yourself.</p>
+      <h2>Talk to a real person</h2>
+      <p>Have a question about a design, sizing or an order? <a href="${wa("Hi MNS Collections, I have a question.")}" target="_blank" rel="noopener">Message us on WhatsApp</a> and someone from our team will reply.</p>
+      <p style="margin-top:28px"><a class="btn btn-dark" href="#/shop">Shop the collection</a></p>
+    </div>`;
 }
 
-/* Router */
-function route(){
-  const parts = (location.hash.replace(/^#\/?/,"") || "").split("/");
-  const [page, arg, arg2] = parts;
-  let html;
-  if(!page) html = home();
-  else if(page==="shop") html = shop(arg || "");
-  else if(page==="product") html = product(arg, arg2);
-  else if(page==="about") html = about();
-  else if(page==="policies") html = policies();
-  else html = notFound();
-  app.innerHTML = html;
-
-  document.querySelectorAll(".nav a[data-route]").forEach(a=>{
-    a.toggleAttribute("aria-current", a.dataset.route===page);
-    if(a.dataset.route===page) a.setAttribute("aria-current","page");
-  });
-  if(page==="product") wireProduct(arg);
-  if(page==="shop") app.querySelectorAll(".filters button").forEach(b=>{
-    b.onclick = () => { location.hash = b.dataset.cat ? `#/shop/${b.dataset.cat}` : "#/shop"; };
-  });
-  if(page==="policies" && arg){ const el=document.getElementById(arg); if(el){ el.scrollIntoView(); return; } }
-  window.scrollTo(0,0);
-  const titles = {shop:"Shop", about:"About", policies:"Policies"};
-  const pr = page==="product" && PRODUCTS && PRODUCTS.find(x=>x.id===arg);
-  document.title = (pr ? pr.name : titles[page] || "Style that makes you smile") + " – MNS Collections";
+function policiesPage() {
+  const nav = [["shipping", "Shipping"], ["returns", "Returns & refunds"], ["care", "Jewellery care"], ["contact", "Contact"], ["privacy", "Privacy"], ["terms", "Terms"]];
+  return `${crumbs([["Home", "#/"], ["Help & policies", ""]])}<h1 class="page-title">Help &amp; policies</h1>
+    <div class="pol-nav">${nav.map(([k, l]) => `<a class="pill" href="#/policies/${k}">${esc(l)}</a>`).join("")}</div>
+    <div class="prose">
+      <div class="pol" id="pol-shipping"><h2>Shipping</h2><ul><li>All orders are placed on Amazon.in. The delivery date and any delivery charge are shown on Amazon before you pay.</li><li>We ship across India and pack every order in our MNS box.</li><li>Track your order anytime in Your Orders on Amazon.</li></ul></div>
+      <div class="pol" id="pol-returns"><h2>Returns &amp; refunds</h2><ul><li>Returns and refunds follow the return policy shown on the product's Amazon page.</li><li>To return an item or report a problem, go to Your Orders on Amazon and choose the order.</li><li>Refunds are processed by Amazon to your original payment method.</li><li>If an item arrives damaged, please keep the unboxing video and photos and message us on WhatsApp — we'll help.</li></ul></div>
+      <div class="pol" id="pol-care"><h2>Jewellery care</h2><ul><li>This is fashion (artificial) jewellery. Keep it away from water, perfume, sweat and lotions.</li><li>Wear it last — after make-up and perfume — and take it off first.</li><li>Clean with a soft dry cloth. Store each piece separately in its pouch or box so it doesn't scratch.</li></ul></div>
+      <div class="pol" id="pol-contact"><h2>Contact us</h2><ul><li>WhatsApp: <a href="${wa("Hi MNS Collections")}" target="_blank" rel="noopener">+${CONFIG.whatsapp}</a></li><li>Email: <a href="mailto:naimuddinshaikh74667@gmail.com">naimuddinshaikh74667@gmail.com</a></li><li>Address: MNS Collection, Beside Royal Enterprises, Shop No.3, Chothani Compound, Vitthal Nagar, Narpoli, Bhiwandi, Thane – 421302</li></ul></div>
+      <div class="pol" id="pol-privacy"><h2>Privacy</h2><ul><li>This website doesn't ask for your personal details. Your wishlist and recently viewed items are saved only on your own device.</li><li>Orders and payments happen on Amazon.in under Amazon's privacy notice. We receive only what Amazon shares with sellers to deliver your order.</li><li>If you message us on WhatsApp, we use your number only to reply to you. To have your details deleted, message or email us.</li></ul></div>
+      <div class="pol" id="pol-terms"><h2>Terms</h2><ul><li>All products are fashion (artificial) jewellery. Colours may look slightly different in person because of lighting and screens.</li><li>Prices are in Indian Rupees and may change. The price shown on Amazon at checkout applies.</li><li>Stock shown here is updated regularly; Amazon confirms availability when you order.</li><li>This website is operated by MNS Collections, Bhiwandi, Maharashtra.</li></ul></div>
+    </div>`;
 }
-document.getElementById("navWa").href = waLink("Hi MNS Collections");
-document.getElementById("yr").textContent = new Date().getFullYear();
+
+/* ===== router ===== */
+function route() {
+  const raw = location.hash.replace(/^#\/?/, ""), [path, qs] = raw.split("?"), q = new URLSearchParams(qs || "");
+  const [page, a, b] = path.split("/").map(decodeURIComponent);
+  document.body.classList.remove("has-sticky");
+  $("menu").classList.remove("open"); $("msearch").classList.remove("open");
+  document.querySelectorAll("nav.menu a").forEach(x => x.toggleAttribute("aria-current", x.getAttribute("href") === "#/" + path + (qs ? "?" + qs : "")));
+  if (!page) {
+    $("home").hidden = false; $("page").hidden = true; document.title = "MNS Collections – Style that makes you smile";
+    renderRecent(); return;
+  }
+  let html = null, title = "";
+  if (page === "shop") { html = shopPage(a || "", q); title = a === "combo" ? "Combos" : a ? catName(a) : "Shop"; }
+  else if (page === "product") { html = productPage(a, b); title = (byId(a) || {}).name || "Product"; }
+  else if (page === "wishlist") { html = wishlistPage(); title = "Wishlist"; }
+  else if (page === "gifting") { html = giftingPage(); title = "Gifting"; }
+  else if (page === "about") { html = aboutPage(); title = "Our story"; }
+  else if (page === "policies") { html = policiesPage(); title = "Help & policies"; }
+  if (html === null) html = emptyBox("Page not found", "This link may be old or mistyped.");
+  $("home").hidden = true; $("page").hidden = false; $("pageIn").innerHTML = html;
+  document.title = title + " – MNS Collections";
+  if (page === "product" && loaded && byId(a)) wireProduct();
+  if (page === "policies" && a) { const el = $("pol-" + a); if (el) { el.scrollIntoView(); return; } }
+  window.scrollTo(0, 0);
+}
+function renderRecent() {
+  const ids = store.get("mns_recent", []).map(byId).filter(Boolean).slice(0, 8);
+  $("recentSec").hidden = !ids.length; $("recent").innerHTML = ids.map(p => card(p)).join("");
+}
 window.addEventListener("hashchange", route);
+document.addEventListener("change", e => {
+  const f = e.target.closest("[data-f]"); if (!f) return;
+  const [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), q = new URLSearchParams(qs || "");
+  f.value ? q.set(f.dataset.f, f.value) : q.delete(f.dataset.f);
+  location.hash = "#/" + path + (q.toString() ? "?" + q : "");
+});
+document.addEventListener("submit", e => {
+  const f = e.target.closest("[data-search]"); if (!f) return; e.preventDefault();
+  const v = f.q.value.trim(); location.hash = v ? "#/shop?q=" + encodeURIComponent(v) : "#/shop"; f.q.blur();
+});
+$("sBtn").addEventListener("click", () => { const m = $("msearch"); m.classList.toggle("open"); if (m.classList.contains("open")) m.querySelector("input").focus(); });
+
+/* ===== interactions ===== */
+document.addEventListener("click", e => {
+  const w = e.target.closest("[data-wish]");
+  if (w) { e.preventDefault(); const id = w.dataset.wish; wish = wish.includes(id) ? wish.filter(x => x !== id) : [...wish, id]; store.set("mns_wish", wish);
+    document.querySelectorAll(`[data-wish="${CSS.escape(id)}"]`).forEach(b => b.setAttribute("aria-pressed", wish.includes(id))); $("wishN").textContent = wish.length; $("wishN").hidden = !wish.length; }
+  const r = e.target.closest("[data-rail]"); if (r) { const el = $(r.dataset.rail); el.scrollBy({ left: el.clientWidth * 0.8 * Number(r.dataset.d), behavior: "smooth" }); }
+});
+$("menuBtn").addEventListener("click", () => { const o = $("menu").classList.toggle("open"); $("menuBtn").setAttribute("aria-expanded", o); });
+let ai = 0;
+$("ann").innerHTML = ANNOUNCE.map((t, i) => `<div class="${i ? "" : "on"}">${t}</div>`).join("");
+setInterval(() => { const d = $("ann").children; d[ai].classList.remove("on"); ai = (ai + 1) % d.length; d[ai].classList.add("on"); }, 3800);
+$("fab").href = $("ftWa").href = wa("Hi MNS Collections, I have a question.");
+$("yr").textContent = new Date().getFullYear();
+$("best").innerHTML = $("newIn").innerHTML = Array.from({ length: 4 }, () => `<div><div class="skel" style="aspect-ratio:4/5;border-radius:18px"></div><div class="skel" style="height:16px;margin-top:12px;width:70%;border-radius:6px"></div></div>`).join("");
 route();
-fetch(CATALOG_URL).then(r => r.json()).then(d => { if (!d.ok) throw new Error(); PRODUCTS = d.products || []; })
-  .catch(() => { LOAD_ERR = true; })
-  .finally(() => {
-    document.getElementById("footCats").innerHTML = [...cats()].map(([k, v]) => `<li><a href="#/shop/${esc(k)}">${esc(v)}</a></li>`).join("");
-    const y = window.scrollY; route(); if (location.hash.startsWith("#/policies")) return; window.scrollTo(0, y);
-  });
+fetch(CONFIG.catalog).then(r => r.json()).then(d => { if (!d.ok) throw new Error(); PRODUCTS = d.products || []; })
+  .catch(() => { $("best").innerHTML = $("newIn").innerHTML = `<p style="grid-column:1/-1">We couldn't load the collection right now. Please refresh, or <a href="${wa("Hi MNS Collections, I'd like to see your designs.")}" target="_blank" rel="noopener">message us on WhatsApp</a>.</p>`; })
+  .finally(() => { loaded = true; render(); const y = window.scrollY; route(); if (!location.hash.includes("policies/")) window.scrollTo(0, y); });
 </script>
 </body>
 </html>
