@@ -866,39 +866,58 @@ function cutout(url) {
     const im = new Image(); im.crossOrigin = "anonymous";
     im.onload = () => {
       try {
-        const sc = Math.min(1, 700 / Math.max(im.naturalWidth, im.naturalHeight));
+        const sc = Math.min(1, 1000 / Math.max(im.naturalWidth, im.naturalHeight));
         const w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
         const c = document.createElement("canvas"); c.width = w; c.height = h;
         const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, w, h);
         const d = x.getImageData(0, 0, w, h), px = d.data, N = w * h;
-        const lum = i => Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+        const R = i => px[i * 4], G = i => px[i * 4 + 1], B = i => px[i * 4 + 2];
+        const lum = i => (R(i) * 0.3 + G(i) * 0.59 + B(i) * 0.11);
+        const neutral = i => Math.max(R(i), G(i), B(i)) - Math.min(R(i), G(i), B(i)) < 22;
         // the photo must have a white border, otherwise leave it alone
         let edge = 0, white = 0;
         for (let k = 0; k < w; k++) { edge += 2; white += (lum(k) > 232) + (lum((h - 1) * w + k) > 232); }
         for (let k = 0; k < h; k++) { edge += 2; white += (lum(k * w) > 232) + (lum(k * w + w - 1) > 232); }
         if (white / edge < 0.9) return rej(new Error("not a white-background photo"));
-        // flood-fill the background from the edges
+        // background = white plus the soft grey shadows/reflections joined to it by smooth steps; stops at the sharp outline of the piece
         const bg = new Uint8Array(N), stack = [];
-        const push = i => { if (!bg[i] && lum(i) > 228) { bg[i] = 1; stack.push(i); } };
-        for (let k = 0; k < w; k++) { push(k); push((h - 1) * w + k); }
-        for (let k = 0; k < h; k++) { push(k * w); push(k * w + w - 1); }
-        while (stack.length) { const i = stack.pop(), xx = i % w;
-          if (xx > 0) push(i - 1); if (xx < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < N - w) push(i + w); }
-        // white areas enclosed by the piece (inside hoops, rings, bows) are background too — only large, flat, pure-white areas, so pearl highlights stay
-        const seen = new Uint8Array(N), minArea = N * 0.004;
+        const seed = i => { if (!bg[i] && lum(i) > 236) { bg[i] = 1; stack.push(i); } };
+        for (let k = 0; k < w; k++) { seed(k); seed((h - 1) * w + k); }
+        for (let k = 0; k < h; k++) { seed(k * w); seed(k * w + w - 1); }
+        while (stack.length) {
+          const i = stack.pop(), xx = i % w, li = lum(i);
+          for (const n of [xx > 0 ? i - 1 : -1, xx < w - 1 ? i + 1 : -1, i - w, i + w]) {
+            if (n < 0 || n >= N || bg[n]) continue;
+            const ln = lum(n);
+            if (ln > 236 || (ln > 175 && neutral(n) && Math.abs(ln - li) < 7)) { bg[n] = 1; stack.push(n); }
+          }
+        }
+        // large flat white areas enclosed by the piece (inside hoops and bows) are background too
+        const seen = new Uint8Array(N), minArea = N * 0.003;
         for (let s0 = 0; s0 < N; s0++) {
-          if (bg[s0] || seen[s0] || lum(s0) < 246) continue;
+          if (bg[s0] || seen[s0] || lum(s0) < 244) continue;
           const comp = [s0]; seen[s0] = 1;
           for (let k = 0; k < comp.length; k++) { const i = comp[k], xx = i % w;
-            for (const n of [xx > 0 ? i - 1 : -1, xx < w - 1 ? i + 1 : -1, i - w, i + w]) if (n >= 0 && n < N && !seen[n] && !bg[n] && lum(n) >= 246) { seen[n] = 1; comp.push(n); } }
+            for (const n of [xx > 0 ? i - 1 : -1, xx < w - 1 ? i + 1 : -1, i - w, i + w]) if (n >= 0 && n < N && !seen[n] && !bg[n] && lum(n) >= 244) { seen[n] = 1; comp.push(n); } }
           if (comp.length > minArea) comp.forEach(i => { bg[i] = 1; });
         }
         let minX = w, minY = h, maxX = 0, maxY = 0;
+        const isBg = (xx, yy) => xx < 0 || yy < 0 || xx >= w || yy >= h || bg[yy * w + xx];
         for (let i = 0; i < N; i++) {
-          if (bg[i]) { px[i * 4 + 3] = 0; continue; }
-          // soften the edge next to the background
-          const xx = i % w, yy = (i / w) | 0;
-          if ((xx > 0 && bg[i - 1]) || (xx < w - 1 && bg[i + 1]) || (yy > 0 && bg[i - w]) || (yy < h - 1 && bg[i + w])) px[i * 4 + 3] = Math.min(255, (255 - lum(i)) * 6 + 60);
+          const xx = i % w, yy = (i / w) | 0, o = i * 4;
+          if (bg[i]) {
+            // keep shadows as a soft, see-through shade instead of grey smudges
+            const a = Math.max(0, Math.min(1, (246 - lum(i)) / 70));
+            if (a < 0.04) { px[o + 3] = 0; continue; }
+            px[o] = 70; px[o + 1] = 24; px[o + 2] = 36; px[o + 3] = Math.round(a * 0.55 * 255);
+            continue;
+          }
+          // edge pixels: estimate how much white they hold, then remove it (no white fringe)
+          if (isBg(xx - 1, yy) || isBg(xx + 1, yy) || isBg(xx, yy - 1) || isBg(xx, yy + 1)) {
+            const l = lum(i), a = Math.max(0.15, Math.min(1, (255 - l) / 95));
+            for (let c = 0; c < 3; c++) px[o + c] = Math.max(0, Math.min(255, Math.round((px[o + c] - (1 - a) * 255) / a)));
+            px[o + 3] = Math.round(a * 255);
+          }
           if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; if (yy > maxY) maxY = yy;
         }
         if (maxX <= minX || maxY <= minY) return rej(new Error("empty"));
