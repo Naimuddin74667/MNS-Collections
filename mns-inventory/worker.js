@@ -99,6 +99,14 @@ async function ensureTables(db) {
       purchase_date TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_live (
+      sku TEXT PRIMARY KEY,
+      asin TEXT,
+      buyable INTEGER NOT NULL DEFAULT 0,
+      has_offer INTEGER NOT NULL DEFAULT 0,
+      image TEXT,
+      price REAL,
+      at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS amz_order_meta (
       order_id TEXT PRIMARY KEY,
       status TEXT,
@@ -558,16 +566,47 @@ const ISSUE_HELP = {
   '18027': 'The main image does not meet Amazon rules (pure white background, product only).',
   '90220': 'A required field is missing.',
 };
-async function amzBoard(env, db) {
+// Every listing on the seller account (paged)
+async function amzListAll(env) {
   const items = [];
   let next = '', guard = 0;
   do {
     const r = await spCall(env, 'GET', `/listings/2021-08-01/items/${encodeURIComponent(env.SP_SELLER_ID)}?marketplaceIds=${SP_MARKETPLACE}` +
       `&includedData=summaries,issues,offers,fulfillmentAvailability&pageSize=20` + (next ? '&pageToken=' + encodeURIComponent(next) : ''));
-    if (!r.ok) return json({ ok: false, httpStatus: r.status, error: 'Amazon: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300) });
+    if (!r.ok) return { ok: false, httpStatus: r.status, error: 'Amazon: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300) };
     items.push(...(r.data.items || []));
     next = (r.data.pagination && r.data.pagination.nextToken) || '';
   } while (next && ++guard < 25);
+  return { ok: true, items };
+}
+
+// Snapshot of what is live on Amazon, for the public website (refreshed by the board and every 15 min)
+async function saveAmzSnapshot(db, items) {
+  const stmts = [];
+  for (const i of items) {
+    const s = (i.summaries || [])[0] || {}, offer = (i.offers || [])[0];
+    const sku = String(i.sku).toUpperCase();
+    stmts.push(db.prepare(`INSERT INTO amz_live (sku, asin, buyable, has_offer, image, price) VALUES (?,?,?,?,?,?)
+      ON CONFLICT(sku) DO UPDATE SET asin=excluded.asin, buyable=excluded.buyable, has_offer=excluded.has_offer, image=excluded.image, price=excluded.price, at=datetime('now')`)
+      .bind(sku, s.asin || null, (s.status || []).includes('BUYABLE') ? 1 : 0, offer ? 1 : 0, s.mainImage ? s.mainImage.link : null,
+        offer && offer.price ? Number(offer.price.amount) : null));
+    if (s.asin) stmts.push(db.prepare("UPDATE products SET amazon_asin = ? WHERE UPPER(sku) = ? AND (amazon_asin IS NULL OR amazon_asin = '')").bind(s.asin, sku));
+  }
+  const skus = items.map(i => String(i.sku).toUpperCase());
+  stmts.push(skus.length ? db.prepare(`DELETE FROM amz_live WHERE sku NOT IN (${skus.map(() => '?').join(',')})`).bind(...skus) : db.prepare('DELETE FROM amz_live'));
+  await db.batch(stmts);
+}
+async function refreshAmzSnapshot(env, db) {
+  const r = await amzListAll(env);
+  if (r.ok) await saveAmzSnapshot(db, r.items);
+  return r;
+}
+
+async function amzBoard(env, db) {
+  const all = await amzListAll(env);
+  if (!all.ok) return json(all);
+  const items = all.items;
+  await saveAmzSnapshot(db, items);
 
   const { results: prods } = await db.prepare(`SELECT p.id, p.sku, p.name, p.sell_price, p.mrp, p.amazon_asin, p.active,
       COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock FROM products p`).all();
@@ -1011,13 +1050,113 @@ async function amzConfirmShipment(env, db, body) {
   return json({ ok: true });
 }
 
+// Copy a listing's photos from Amazon into MNS Operations (only empty slots unless replace:true)
+//   POST ?action=amzImportPhotos { sku, replace? }  (admin)
+async function amzImportPhotos(env, db, body) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase();
+  if (!sku) return fail('sku is required');
+  const it = await amzItem(env, sku);
+  if (!it.ok) return fail(it.status === 404 ? sku + ' is not on Amazon' : 'Amazon: HTTP ' + it.status);
+  const a = it.data.attributes || {};
+  const loc = k => ((a[k] || [])[0] || {}).media_location || null;
+  const want = [[1, loc('main_product_image_locator')]];
+  for (let i = 1; i <= 8; i++) want.push([i + 1, loc('other_product_image_locator_' + i)]);
+  const { results: have } = await db.prepare('SELECT slot FROM images WHERE sku = ?').bind(sku).all();
+  const filled = new Set(have.map(h => h.slot));
+  const done = [], skipped = [];
+  for (const [slot, src] of want) {
+    if (!src) continue;
+    if (filled.has(slot) && !body.replace) { skipped.push(slot); continue; }
+    if (/\/img\/[^/]+\/\d/.test(src) && src.includes('workers.dev')) { skipped.push(slot); continue; } // already ours
+    const r = await fetch(src);
+    if (!r.ok) { skipped.push(slot); continue; }
+    const bin = new Uint8Array(await r.arrayBuffer());
+    if (bin[0] !== 0xFF || bin[1] !== 0xD8 || bin.length > IMG_MAX) { skipped.push(slot); continue; }
+    await db.prepare(`INSERT INTO images (sku, slot, data, bytes, updated_by) VALUES (?,?,?,?,?)
+      ON CONFLICT(sku, slot) DO UPDATE SET data=excluded.data, bytes=excluded.bytes, updated_by=excluded.updated_by, updated_at=datetime('now')`)
+      .bind(sku, slot, bin, bin.length, 'amazon-copy').run();
+    done.push(slot);
+  }
+  return json({ ok: true, sku, copied: done, skipped });
+}
+
+// ---------- public shop catalog (website) ----------
+//   GET ?action=shopCatalog   (no login) → products live on Amazon, with stock level, price, MRP, photos and Amazon link.
+// Never includes cost price or exact stock above the low-stock level. Cached for 5 minutes.
+const SHOP_LOW = 3;
+function familyNameOf(items) {
+  const singles = items.filter(p => !isComboSku(p.sku)), list = singles.length ? singles : items;
+  const words = list.map(p => String(p.name).trim().split(/\s+/));
+  const common = [];
+  for (let i = 1; i <= Math.min(...words.map(w => w.length)); i++) {
+    const w = words[0][words[0].length - i];
+    if (words.every(x => x[x.length - i].toLowerCase() === w.toLowerCase())) common.unshift(w); else break;
+  }
+  if (list.length > 1 && common.length >= 2) return common.join(' ');
+  return String(list[0].name).replace(/\s+combo$/i, '');
+}
+const slug = s => String(s || 'Jewellery').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'jewellery';
+
+async function shopCatalog(db, url, request, ctx) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(url.origin + '/?action=shopCatalog', { method: 'GET' });
+  if (cache && !url.searchParams.has('fresh')) { const hit = await cache.match(key); if (hit) return hit; }
+
+  const [{ results: prods }, { results: live }, { results: imgs }, { results: lrows }] = await Promise.all([
+    db.prepare(`SELECT p.id, p.sku, p.name, p.category, p.sell_price, p.mrp, p.active,
+      COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock FROM products p ORDER BY p.sku`).all(),
+    db.prepare('SELECT * FROM amz_live').all(),
+    db.prepare('SELECT sku, slot, updated_at FROM images ORDER BY sku, slot').all(),
+    db.prepare('SELECT parent, data FROM listings').all(),
+  ]);
+  const liveOf = Object.fromEntries(live.map(l => [l.sku, l]));
+  const imgsOf = {};
+  imgs.forEach(i => (imgsOf[i.sku] = imgsOf[i.sku] || []).push(imgUrl(url.origin, i.sku, i.slot, i.updated_at)));
+  const raw = Object.fromEntries(lrows.map(r => { try { return [r.parent, JSON.parse(r.data)]; } catch (e) { return [r.parent, null]; } }));
+  const rows = applyComboStock(prods);
+  const fams = new Map();
+  rows.forEach(p => { const k = isComboSku(p.sku) ? comboBase(p.sku) : skuParts(p.sku).parent; if (!fams.has(k)) fams.set(k, []); fams.get(k).push(p); });
+
+  const out = [];
+  for (const [key, items] of fams) {
+    const famRaw = raw[key] || null;
+    const singles = items.filter(p => !isComboSku(p.sku));
+    const variants = items.filter(p => p.active).sort((a, b) => (isComboSku(b.sku) - isComboSku(a.sku)) || a.sku.localeCompare(b.sku)).map(p => {
+      const sku = p.sku.toUpperCase(), l = liveOf[sku];
+      // On the website only when it is on Amazon with a price and a main photo
+      if (!l || !l.asin || !l.has_offer || !l.image) return null;
+      const combo = isComboSku(sku);
+      const r = resolveListing({ ...p, cost_price: 0 }, combo ? (raw[sku] || famRaw) : famRaw);
+      const colour = combo ? singles.map(s => resolveListing({ ...s, cost_price: 0 }, famRaw).colour).filter(Boolean).join(' & ') : r.colour;
+      const stock = Math.max(0, p.stock);
+      return { sku, label: combo ? 'Combo' : (colour || 'One size'), colour, combo,
+        price: p.sell_price, mrp: p.mrp > p.sell_price ? p.mrp : null,
+        stock: stock <= 0 ? 'out' : stock <= SHOP_LOW ? 'low' : 'in', left: stock > 0 && stock <= SHOP_LOW ? stock : null,
+        url: 'https://www.amazon.in/dp/' + l.asin, images: (imgsOf[sku] && imgsOf[sku].length ? imgsOf[sku] : [l.image]) };
+    }).filter(Boolean);
+    if (!variants.length) continue;
+    const base = resolveListing({ ...(singles[0] || items[0]), sku: key, cost_price: 0 }, famRaw ? { ...famRaw, variants: {}, colour: '' } : null);
+    out.push({ id: key.toLowerCase(), sku: key, name: familyNameOf(items), category: items[0].category || 'Jewellery', cat: slug(items[0].category),
+      description: famRaw ? (base.amazon_description || base.description || '') : '', bullets: famRaw ? base.bullets : [],
+      highlights: famRaw ? (base.highlights || '') : '', variants });
+  }
+  out.sort((a, b) => (a.variants.every(v => v.stock === 'out') - b.variants.every(v => v.stock === 'out')) || a.sku.localeCompare(b.sku));
+  const res = new Response(JSON.stringify({ ok: true, updated: new Date().toISOString(), products: out }),
+    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', ...CORS } });
+  if (cache && ctx) ctx.waitUntil(cache.put(key, res.clone()));
+  return res;
+}
+
 // ---------- router ----------
 export default {
   async scheduled(event, env, ctx) {
     await ensureTables(env.DB);
     if (spMissing(env).length) return;
-    ctx.waitUntil(amzImportOrders(env, env.DB).catch(e => kvSet(env.DB, 'orders_last',
-      JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) }))));
+    ctx.waitUntil((async () => {
+      await refreshAmzSnapshot(env, env.DB).catch(() => {});
+      await amzImportOrders(env, env.DB).catch(e => kvSet(env.DB, 'orders_last',
+        JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) })));
+    })());
   },
 
   async fetch(request, env, ctx) {
@@ -1035,6 +1174,7 @@ export default {
       if (action === 'setupStatus') return setupStatus(db);
       if (action === 'setup') return setup(db, body);
       if (action === 'login') return login(db, body);
+      if (action === 'shopCatalog') return shopCatalog(db, url, request, ctx);
       if (!action) return json({ ok: true, service: 'mns-inventory' });
 
       // Logged in
@@ -1090,6 +1230,7 @@ export default {
         case 'amzImportOrders': return json({ ok: true, ...(await amzImportOrders(env, db)) });
         case 'amzListFamily': return amzListFamily(env, db, body, user);
         case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
+        case 'amzImportPhotos': return amzImportPhotos(env, db, body);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {

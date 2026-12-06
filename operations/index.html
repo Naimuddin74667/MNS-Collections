@@ -481,10 +481,11 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
           <div class="skupick" id="phPick"></div>
           <div class="panel">
             <div class="page-h" style="margin:0"><h3 style="margin:0">Photos · <span id="phSku"></span></h3><span class="grow"></span>
+              <button type="button" class="btn sm amz-only" id="phFromAmz" title="Fill empty slots with the photos already on Amazon"><i class="ti ti-download"></i> Copy from Amazon</button>
               <button type="button" class="btn sm" id="phAddMany"><i class="ti ti-upload"></i> Add several…</button>
               <button type="button" class="btn sm primary amz-only" id="phSend"><i class="ti ti-send"></i> Send photos to Amazon</button></div>
             <p class="hint">Slot 1 is the main photo (Hero); its background is made pure white automatically. Photos are resized to 2000 px JPEG.
-              <b>Add several</b> picks files by their number (01 Hero, 02 On Ear…).</p>
+              <b>Add several</b> picks files by their number (01 Hero, 02 On Ear…). These same photos are sent to Amazon and shown on the website.</p>
             <div class="ph-grid" id="phGrid"></div>
             <input type="file" id="phFile" accept="image/*" class="hidden">
             <input type="file" id="phMulti" accept="image/*" multiple class="hidden">
@@ -808,6 +809,7 @@ const inr2 = n => '₹' + Number(n || 0).toLocaleString('en-IN', { minimumFracti
 const todayStr = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
 const daysAgo = n => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA');
 const isAdmin = () => me && me.role === 'admin';
+const cap = t => String(t || '').replace(/(^|[\s._-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
 const fmtDate = d => d ? new Date(d.length === 10 ? d + 'T00:00:00' : d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '';
 const fmtDT = d => d ? new Date(d).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 
@@ -1035,7 +1037,7 @@ function route() {
 async function showApp() {
   $('loginView').classList.add('hidden');
   $('appView').classList.remove('hidden');
-  $('whoAmI').textContent = me.username + (isAdmin() ? ' · admin' : '');
+  $('whoAmI').textContent = cap(me.username) + (isAdmin() ? ' · Admin' : '');
   $('usersPanel').classList.toggle('hidden', !isAdmin());
   renderNav();
   await refreshAll();
@@ -1185,7 +1187,7 @@ function todoItems() {
 }
 function renderHome() {
   const h = new Date().getHours();
-  $('hello').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me.username : '');
+  $('hello').textContent = (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + cap(me.username) : '');
   const items = todoItems(); todoActs = items;
   $('todoList').innerHTML = items.length ? items.map((it, i) => `<div class="todo-i ${it.sev}"><div class="ic"><i class="ti ${it.ic}"></i></div>
       <div class="tx"><b>${esc(it.t)}</b>${it.s ? `<small>${esc(it.s)}</small>` : ''}</div><button class="btn sm" data-todo="${i}">${esc(it.b)}</button></div>`).join('')
@@ -1406,6 +1408,12 @@ function pvPhotos(items) {
   if (phSku !== pvSku || !$('phGrid').children.length) { phSku = pvSku; $('phSku').textContent = phSku; $('phMsg').textContent = ''; loadPhotos(); }
 }
 $('phPick').addEventListener('click', e => { const b = e.target.closest('[data-phsku]'); if (b) go(`product/${pvFam}/photos/${b.dataset.phsku}`); });
+$('phFromAmz').addEventListener('click', e => busy(e.currentTarget, 'Copying…', async () => {
+  const r = await api('amzImportPhotos', { sku: phSku });
+  $('phMsg').textContent = r.copied.length ? `Copied ${r.copied.length} photo(s) from Amazon.` + (r.skipped.length ? ` Kept your own photos in slot ${r.skipped.join(', ')}.` : '')
+    : 'Nothing copied: ' + (r.skipped.length ? 'every slot Amazon has a photo for already has one here.' : 'Amazon has no photos for this SKU.');
+  await loadPhotos();
+}));
 function openPhotos(sku) { go(`product/${famKey(sku)}/photos/${sku}`); }
 
 // ---- listing tab ----

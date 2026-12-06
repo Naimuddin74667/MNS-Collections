@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MNS Collections – Style that makes you smile</title>
-<meta name="description" content="Ethnic and everyday jewellery from MNS Collections. Order on WhatsApp, pay by UPI.">
+<meta name="description" content="Jewellery from MNS Collections — earrings and more. See live stock and buy securely on Amazon.in.">
 <meta name="theme-color" content="#590D20">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -139,6 +139,35 @@ footer ul{list-style:none;padding:0;margin:0;line-height:2}
 .fine{grid-column:1/-1;border-top:1px solid rgba(245,184,197,.35);padding-top:18px;font-size:14px}
 @media (max-width:720px){footer .wrap{grid-template-columns:1fr}}
 
+.mrp{color:var(--muted);text-decoration:line-through;font-weight:400;margin-left:6px;font-size:.92em}
+.off{color:#1F7A4D;font-weight:500;margin-left:6px;font-size:.92em}
+.sb{display:inline-block;font-size:13px;font-weight:500;padding:2px 10px;border-radius:999px;background:#E3F3EA;color:#1F6B45}
+.sb.low{background:#FFF1D6;color:#8A5300}
+.sb.out{background:#F3E1E4;color:var(--muted)}
+.frame .sb{position:absolute;top:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.dots{display:flex;gap:5px;margin-top:6px}
+.dots i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.25)}
+.card.soldout .frame img{opacity:.55}
+.gal-main{aspect-ratio:1;background:#fff;border-radius:18px;overflow:hidden;display:flex;align-items:center;justify-content:center;border:1px solid var(--line)}
+.gal-main img{width:100%;height:100%;object-fit:contain}
+.thumbs{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.thumbs button{width:64px;height:64px;padding:0;border-radius:10px;border:1.5px solid var(--line);background:#fff;overflow:hidden;cursor:pointer}
+.thumbs button[aria-pressed="true"]{border-color:var(--wine)}
+.thumbs img{width:100%;height:100%;object-fit:contain}
+.variants{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 18px}
+.variants button{min-height:44px;padding:0 16px;border-radius:999px;border:1.5px solid var(--line);background:var(--petal);color:var(--ink);font:500 15px var(--sans);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.variants button[aria-pressed="true"]{border-color:var(--wine);box-shadow:inset 0 0 0 1px var(--wine)}
+.variants button.out{color:var(--muted);text-decoration:line-through}
+.variants i{width:14px;height:14px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(89,13,32,.25)}
+.btn-amazon{background:var(--rose);color:var(--blush);font-size:17px;min-height:54px}
+.btn-amazon:hover{background:var(--wine-hover);color:var(--blush)}
+.btn-amazon[aria-disabled="true"]{background:#D9C3C8;color:#fff;pointer-events:none}
+.stockline{margin:4px 0 16px;font-weight:500}
+.feat{padding-left:1.2em;margin:16px 0;max-width:62ch}
+.feat li{margin-bottom:6px}
+.skel{background:linear-gradient(90deg,var(--tint),#fff,var(--tint));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:14px}
+@keyframes sk{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--wine);color:var(--blush);padding:12px 20px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.toast{transition:none}}
@@ -164,15 +193,13 @@ footer ul{list-style:none;padding:0;margin:0;line-height:2}
   <div class="wrap">
     <div>
       <h3>MNS Collections</h3>
-      <p>Style that makes you smile. Ethnic and everyday jewellery, delivered across India.</p>
+      <p>Style that makes you smile. Jewellery delivered across India — buy securely on Amazon.in.</p>
     </div>
     <div>
       <h3>Shop</h3>
       <ul>
         <li><a href="#/shop">All jewellery</a></li>
-        <li><a href="#/shop/ethnic">Ethnic</a></li>
-        <li><a href="#/shop/everyday">Everyday</a></li>
-        <li><a href="#/shop/gifting">Gifting</a></li>
+        <span id="footCats"></span>
       </ul>
     </div>
     <div>
@@ -192,52 +219,31 @@ footer ul{list-style:none;padding:0;margin:0;line-height:2}
 
 <script>
 /* =========================================================
-   1. YOUR DETAILS — edit these before going live
+   1. YOUR DETAILS
    ========================================================= */
 const CONFIG = {
-  whatsapp: "918411994164",          // country code + number, no + or spaces
-  upiId:    "8411994164@ptyes",          // your UPI ID
-  upiName:  "MNS Collections",       // name shown in the UPI app
-  email:    "naimuddinshaikh74667@gmail.com",     // contact email
+  whatsapp: "918411994164",          // country code + number, no + or spaces — for questions
+  email:    "naimuddinshaikh74667@gmail.com",
   address:  "MNS Collection, Beside Royal Enterprises, Shop No.3, Chothani Compound, Vitthal Nagar, Narpoli, Bhiwandi, Thane - 421302",
 };
+/* Products, prices, stock and photos come live from MNS Operations.
+   A product shows here once it is live on Amazon (listed with a price and a main photo). */
+const CATALOG_URL = "https://mns-inventory.naimuddinshaikh74667.workers.dev/?action=shopCatalog";
 
 /* =========================================================
-   2. PRODUCTS — SAMPLE ITEMS, replace with your real ones.
-   id: short unique name used in the link (no spaces)
-   category: ethnic | everyday | gifting
-   image: path to photo, e.g. "images/kundan-choker.jpg" ("" shows a placeholder)
-   featured: true = shown on the home page
+   Site code
    ========================================================= */
-const PRODUCTS = [
-  { id:"kundan-choker", name:"Kundan choker set", price:299, category:"ethnic", featured:true, image:"",
-    desc:"Choker necklace with matching earrings. Replace this text with the real size, finish and what's in the box." },
-  { id:"oxidised-jhumka", name:"Oxidised jhumkas", price:149, category:"ethnic", featured:true, image:"",
-    desc:"Lightweight oxidised jhumkas. Replace with real details." },
-  { id:"pearl-drops", name:"Pearl drop earrings", price:99, category:"everyday", featured:true, image:"",
-    desc:"Simple pearl drops for daily and office wear. Replace with real details." },
-  { id:"heart-studs", name:"Heart studs, set of 3", price:149, category:"everyday", featured:true, image:"",
-    desc:"Three pairs of small studs. Replace with real details." },
-  { id:"layered-necklace", name:"Layered chain necklace", price:299, category:"everyday", featured:false, image:"",
-    desc:"Two-layer chain necklace. Replace with real details." },
-  { id:"maang-tikka", name:"Maang tikka", price:299, category:"ethnic", featured:false, image:"",
-    desc:"Festive maang tikka. Replace with real details." },
-  { id:"bangle-stack", name:"Bangle stack", price:149, category:"ethnic", featured:false, image:"",
-    desc:"Set of stackable bangles. Replace with the sizes available." },
-  { id:"earring-gift-box", name:"Earring gift box", price:299, category:"gifting", featured:false, image:"",
-    desc:"Three pairs of earrings in a gift box. Replace with real details." },
-];
-
-/* =========================================================
-   Site code — no need to edit below this line
-   ========================================================= */
-const CATS = { ethnic:"Ethnic", everyday:"Everyday", gifting:"Gifting" };
-const rupee = n => "₹" + n.toLocaleString("en-IN");
+let PRODUCTS = null, LOAD_ERR = false;
+const rupee = n => "₹" + Math.round(Number(n || 0)).toLocaleString("en-IN");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = document.getElementById("app");
+const SWATCH = { gold:"#D4A63A", silver:"#C9CDD2", "rose gold":"#D99A8B", black:"#2B2B2B", white:"#F2EEE8", oxidised:"#6E6A64", green:"#3F8F5B", red:"#B83A3A", blue:"#3A63B8", pink:"#E08AA8", maroon:"#7A1E2C" };
+const swatch = v => v.combo ? "linear-gradient(90deg,#D4A63A 50%,#C9CDD2 50%)" : (SWATCH[String(v.colour || "").toLowerCase()] || "#E9D6DA");
+const cats = () => { const m = new Map(); (PRODUCTS || []).forEach(p => m.set(p.cat, p.category)); return m; };
 
 const GEM = `<svg class="ph" viewBox="0 0 54 44" aria-hidden="true"><path d="M13 3H41L51 15L27 41L3 15Z" fill="#F5B8C5" stroke="#590D20" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 15H51M19 3L15 15L27 41L39 15L35 3" fill="none" stroke="#FFF2E8" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 const WA_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3a.4.4 0 0 0 0-.4l-.8-1.9c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.2 2.2 2.2 0 0 0 .1-1.2c0-.1-.2-.2-.5-.3Z"/></svg>`;
-const UPI_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg>`;
+const CART_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2"/><circle cx="10" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg>`;
 
 const LOGO = `<svg viewBox="0 0 280 232" role="img" aria-label="MNS Collections – Style that makes you smile">
   <text x="12" y="92" textLength="256" lengthAdjust="spacing" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="112" fill="#FFF2E8">MNS</text>
@@ -253,31 +259,44 @@ const LOGO = `<svg viewBox="0 0 280 232" role="img" aria-label="MNS Collections 
 </svg>`;
 
 function waLink(text){ return `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(text)}`; }
-function upiLink(amount, note){
-  const p = new URLSearchParams({ pa:CONFIG.upiId, pn:CONFIG.upiName, am:String(amount), cu:"INR", tn:note });
-  return "upi://pay?" + p.toString();
+function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),2200); }
+
+const stockBadge = v => v.stock === "out" ? `<span class="sb out">Out of stock</span>` : v.stock === "low" ? `<span class="sb low">Only ${v.left} left</span>` : `<span class="sb">In stock</span>`;
+const priceHtml = v => `${rupee(v.price)}${v.mrp ? `<span class="mrp">${rupee(v.mrp)}</span><span class="off">${Math.round((1 - v.price / v.mrp) * 100)}% off</span>` : ""}`;
+function famStock(p){
+  const inS = p.variants.filter(v => v.stock !== "out");
+  if (!inS.length) return { stock: "out" };
+  const low = inS.filter(v => v.stock === "low");
+  return low.length === inS.length ? { stock: "low", left: Math.max(...low.map(v => v.left)) } : { stock: "in" };
 }
 function card(p){
-  return `<a class="card" href="#/product/${p.id}">
-    <div class="frame">${p.image ? `<img src="${p.image}" alt="${p.name}" loading="lazy">` : GEM}</div>
-    <h3>${p.name}</h3>
-    <div class="price">${rupee(p.price)}</div>
-    <div class="cat">${CATS[p.category]}</div>
+  const prices = p.variants.map(v => v.price), min = Math.min(...prices);
+  const v0 = p.variants.find(v => v.price === min);
+  const img = (p.variants.find(v => v.images.length) || {}).images?.[0];
+  const st = famStock(p);
+  return `<a class="card ${st.stock === "out" ? "soldout" : ""}" href="#/product/${esc(p.id)}">
+    <div class="frame">${img ? `<img src="${esc(img)}" alt="${esc(p.name)}" loading="lazy">` : GEM}${st.stock !== "in" ? stockBadge(st) : ""}</div>
+    <h3>${esc(p.name)}</h3>
+    <div class="price">${prices.length > 1 && Math.max(...prices) !== min ? "From " : ""}${priceHtml(v0)}</div>
+    ${p.variants.length > 1 ? `<div class="dots" aria-label="${p.variants.length} options">${p.variants.map(v => `<i title="${esc(v.label)}" style="background:${swatch(v)}"></i>`).join("")}</div>` : `<div class="cat">${esc(p.category)}</div>`}
   </a>`;
 }
-function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove("show"),2200); }
+const skeleton = n => `<div class="grid">${Array.from({ length: n }, () => `<div><div class="frame skel"></div><div class="skel" style="height:18px;margin-top:12px;width:70%"></div><div class="skel" style="height:14px;margin-top:8px;width:40%"></div></div>`).join("")}</div>`;
+const loadError = () => `<p>We couldn't load the collection right now. Please refresh the page, or <a href="${waLink("Hi MNS Collections, I'd like to see your designs.")}" target="_blank" rel="noopener">message us on WhatsApp</a>.</p>`;
 
 /* Pages */
 function home(){
-  const featured = PRODUCTS.filter(p=>p.featured);
+  const list = PRODUCTS || [];
+  const featured = list.filter(p => famStock(p).stock !== "out").slice(0, 4);
+  const min = list.length ? Math.min(...list.flatMap(p => p.variants.map(v => v.price))) : 0;
   return `
   <div class="hero"><div class="wrap">
     <div>
-      <h1>Jewellery for festive days and every day</h1>
-      <p>Kundan, oxidised and everyday styles from ${rupee(Math.min(...PRODUCTS.map(p=>p.price)))}. Pick what you love, order on WhatsApp and pay by UPI.</p>
+      <h1>Jewellery that makes you smile</h1>
+      <p>${min ? `Earrings and more from ${rupee(min)}. ` : ""}Pick your favourite, see what's in stock, and buy securely on Amazon.in.</p>
       <div class="actions">
         <a class="btn btn-light" href="#/shop">Shop the collection</a>
-        <a class="btn btn-outline" style="color:var(--blush);box-shadow:inset 0 0 0 1.5px var(--rose-soft)" href="${waLink("Hi MNS Collections, I'd like to see your latest designs.")}" target="_blank" rel="noopener">${WA_ICON} Chat with us</a>
+        <a class="btn btn-outline" style="color:var(--blush);box-shadow:inset 0 0 0 1.5px var(--rose-soft)" href="${waLink("Hi MNS Collections, I have a question.")}" target="_blank" rel="noopener">${WA_ICON} Ask us anything</a>
       </div>
     </div>
     ${LOGO}
@@ -285,81 +304,84 @@ function home(){
 
   <section><div class="wrap">
     <div class="section-head"><h2>New in</h2><a href="#/shop">See all jewellery</a></div>
-    <div class="grid">${featured.map(card).join("")}</div>
+    ${PRODUCTS ? (featured.length ? `<div class="grid">${featured.map(card).join("")}</div>` : `<p>New designs are on their way. <a href="${waLink("Hi MNS Collections, tell me when new designs arrive.")}" target="_blank" rel="noopener">Ask us on WhatsApp</a>.</p>`) : LOAD_ERR ? loadError() : skeleton(4)}
   </div></section>
 
   <section style="background:var(--petal)"><div class="wrap">
-    <h2>How ordering works</h2>
+    <h2>How buying works</h2>
     <ol class="steps">
-      <li><h3>Choose your piece</h3><p>Browse the shop and open any product to see details.</p></li>
-      <li><h3>Order on WhatsApp</h3><p>Tap the button and your order message is ready to send. We confirm stock and delivery charges.</p></li>
-      <li><h3>Pay by UPI</h3><p>Pay with any UPI app and send us the screenshot. We pack and ship your order.</p></li>
+      <li><h3>Choose your piece</h3><p>Browse the shop, pick a colour and see if it's in stock.</p></li>
+      <li><h3>Buy on Amazon</h3><p>Tap <b>Buy on Amazon</b> to open the product on Amazon.in and check out with Amazon's secure payment.</p></li>
+      <li><h3>We pack and ship</h3><p>Your order is packed in an MNS Collections box. Track it anytime in Your Orders on Amazon.</p></li>
     </ol>
   </div></section>`;
 }
 
 function shop(cat){
-  const list = cat ? PRODUCTS.filter(p=>p.category===cat) : PRODUCTS;
-  const btn = (key,label) => `<button type="button" data-cat="${key}" aria-pressed="${(cat||"")===key}">${label}</button>`;
+  if (!PRODUCTS) return `<section><div class="wrap"><h1>Shop</h1>${LOAD_ERR ? loadError() : skeleton(8)}</div></section>`;
+  const cm = cats();
+  const list = cat && cm.has(cat) ? PRODUCTS.filter(p => p.cat === cat) : PRODUCTS;
+  const btn = (key,label) => `<button type="button" data-cat="${esc(key)}" aria-pressed="${(cat && cm.has(cat) ? cat : "")===key}">${esc(label)}</button>`;
   return `<section><div class="wrap">
     <h1>Shop</h1>
-    <div class="filters" role="group" aria-label="Filter by category">
-      ${btn("","All")}${Object.entries(CATS).map(([k,v])=>btn(k,v)).join("")}
-    </div>
+    ${cm.size > 1 ? `<div class="filters" role="group" aria-label="Filter by type">${btn("","All")}${[...cm].map(([k,v])=>btn(k,v)).join("")}</div>` : ""}
     ${list.length ? `<div class="grid">${list.map(card).join("")}</div>`
-      : `<p>No pieces in this category yet. <a href="#/shop">See all jewellery</a> or message us on WhatsApp for something specific.</p>`}
+      : `<p>New designs are on their way. <a href="${waLink("Hi MNS Collections, tell me when new designs arrive.")}" target="_blank" rel="noopener">Ask us on WhatsApp</a>.</p>`}
   </div></section>`;
 }
 
-function product(id){
-  const p = PRODUCTS.find(x=>x.id===id);
-  if(!p) return notFound();
+let curV = 0, curImg = 0;
+function product(id, vsku){
+  if (!PRODUCTS) return `<section><div class="wrap">${LOAD_ERR ? loadError() : `<div class="pd"><div class="gal-main skel"></div><div><div class="skel" style="height:40px;width:70%"></div></div></div>`}</div></section>`;
+  const p = PRODUCTS.find(x => x.id === id);
+  if (!p) return notFound();
+  const vi = p.variants.findIndex(v => v.sku.toLowerCase() === String(vsku || "").toLowerCase());
+  curV = vi >= 0 ? vi : Math.max(0, p.variants.findIndex(v => v.stock !== "out")); curImg = 0;
   return `<section><div class="wrap">
     <a class="back" href="#/shop">Back to shop</a>
     <div class="pd">
-      <div class="frame">${p.image ? `<img src="${p.image}" alt="${p.name}">` : GEM}</div>
+      <div><div class="gal-main" id="galMain"></div><div class="thumbs" id="thumbs"></div></div>
       <div>
-        <div class="cat">${CATS[p.category]}</div>
-        <h1>${p.name}</h1>
-        <span class="price">${rupee(p.price)}</span>
-        <p>${p.desc}</p>
-        <div class="qty" aria-label="Quantity">
-          <button type="button" id="qMinus" aria-label="Decrease quantity">−</button>
-          <output id="qVal" aria-live="polite">1</output>
-          <button type="button" id="qPlus" aria-label="Increase quantity">+</button>
-        </div>
-        <div class="buy">
-          <a class="btn btn-primary" id="waBuy" target="_blank" rel="noopener">${WA_ICON} Order on WhatsApp</a>
-          <a class="btn btn-outline" id="upiBuy">${UPI_ICON} Pay <span id="upiAmt">${rupee(p.price)}</span> via UPI</a>
-        </div>
-        <div class="upi-id">UPI ID: <code>${CONFIG.upiId}</code> <button class="link-btn" type="button" id="copyUpi">Copy</button></div>
-        <p class="note">The UPI button opens your payment app on a phone. On a computer, pay to the UPI ID above. After paying, send the screenshot on WhatsApp so we can confirm your order. Delivery charges are confirmed on WhatsApp.</p>
+        <div class="cat">${esc(p.category)}</div>
+        <h1>${esc(p.name)}</h1>
+        <span class="price" id="pdPrice"></span>
+        ${p.variants.length > 1 ? `<div class="cat" style="margin-bottom:4px">Choose</div><div class="variants" role="group" aria-label="Options">${p.variants.map((v, i) => `<button type="button" data-v="${i}" class="${v.stock === "out" ? "out" : ""}"><i style="background:${swatch(v)}"></i>${esc(v.combo ? `Combo (${v.colour || "both"})` : v.label)}</button>`).join("")}</div>` : ""}
+        <div class="stockline" id="pdStock"></div>
+        <div class="buy"><a class="btn btn-amazon" id="amzBuy" target="_blank" rel="noopener">${CART_ICON} Buy on Amazon</a></div>
+        <p class="note">Opens this product on Amazon.in. The final price and delivery date are shown on Amazon at checkout.</p>
+        ${p.highlights ? `<p><b>${esc(p.highlights)}</b></p>` : ""}
+        ${p.bullets.length ? `<ul class="feat">${p.bullets.map(b => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}
+        ${p.description ? `<p>${esc(p.description)}</p>` : ""}
+        <p class="note">Questions about this piece? <a href="${waLink(`Hi MNS Collections, I have a question about ${p.name} (${p.sku}).`)}" target="_blank" rel="noopener">Message us on WhatsApp</a>.</p>
       </div>
     </div>
   </div></section>`;
 }
 function wireProduct(id){
-  const p = PRODUCTS.find(x=>x.id===id); if(!p) return;
-  let q = 1;
+  const p = PRODUCTS && PRODUCTS.find(x=>x.id===id); if(!p) return;
   const upd = () => {
-    const total = p.price*q;
-    document.getElementById("qVal").textContent = q;
-    document.getElementById("upiAmt").textContent = rupee(total);
-    document.getElementById("waBuy").href = waLink(`Hi MNS Collections, I'd like to order:\n${p.name} (${p.id})\nQuantity: ${q}\nTotal: ${rupee(total)}\n\nMy name:\nDelivery address with pincode:`);
-    document.getElementById("upiBuy").href = upiLink(total, `${p.name} x${q}`);
+    const v = p.variants[curV];
+    const imgs = v.images.length ? v.images : [];
+    curImg = Math.min(curImg, Math.max(0, imgs.length - 1));
+    document.getElementById("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[curImg])}" alt="${esc(p.name + " – " + v.label)}">` : GEM;
+    document.getElementById("thumbs").innerHTML = imgs.length > 1 ? imgs.map((u, i) => `<button type="button" data-i="${i}" aria-pressed="${i === curImg}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("") : "";
+    document.getElementById("pdPrice").innerHTML = priceHtml(v);
+    document.getElementById("pdStock").innerHTML = stockBadge(v);
+    const buy = document.getElementById("amzBuy");
+    buy.href = v.url;
+    buy.setAttribute("aria-disabled", v.stock === "out");
+    buy.innerHTML = v.stock === "out" ? "Out of stock" : `${CART_ICON} Buy on Amazon`;
+    document.querySelectorAll(".variants button").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.v) === curV));
   };
-  document.getElementById("qMinus").onclick = () => { if(q>1){q--;upd();} };
-  document.getElementById("qPlus").onclick  = () => { if(q<10){q++;upd();} };
-  document.getElementById("copyUpi").onclick = () => {
-    navigator.clipboard?.writeText(CONFIG.upiId).then(()=>toast("UPI ID copied"), ()=>toast("Copy failed. Select the UPI ID and copy it manually."));
-  };
+  document.querySelectorAll(".variants button").forEach(b => b.onclick = () => { curV = Number(b.dataset.v); curImg = 0; history.replaceState(null, "", `#/product/${p.id}/${p.variants[curV].sku.toLowerCase()}`); upd(); });
+  document.getElementById("thumbs").onclick = e => { const b = e.target.closest("[data-i]"); if (b) { curImg = Number(b.dataset.i); upd(); } };
   upd();
 }
 
 function about(){
   return `<section><div class="wrap">
     <h1>About MNS Collections</h1>
-    <p>MNS Collections brings together ethnic and everyday jewellery at prices that make it easy to treat yourself or someone you love.</p>
+    <p>MNS Collections brings together jewellery at prices that make it easy to treat yourself or someone you love. Every order is placed on Amazon.in, so you get Amazon's secure checkout and can track your delivery in Your Orders.</p>
     <p>From kundan sets for weddings and festivals to light earrings for college and office, every piece is chosen to look good and feel comfortable.</p>
     <p>Our promise is simple, and it's in our name: style that makes you smile.</p>
     <p><a class="btn btn-primary" href="#/shop">Shop the collection</a></p>
@@ -370,7 +392,6 @@ function policies(){
   const ph = t => `<span class="ph-text">${t}</span>`;
   return `<section><div class="wrap">
     <h1>Policies</h1>
-    <p>Text highlighted in yellow is a placeholder. Replace it with your own terms before going live.</p>
     <nav class="policy-nav" aria-label="Policies">
       <a href="#/policies/shipping">Shipping</a><a href="#/policies/returns">Returns &amp; refunds</a>
       <a href="#/policies/terms">Terms</a><a href="#/policies/privacy">Privacy</a><a href="#/policies/contact">Contact</a>
@@ -378,33 +399,32 @@ function policies(){
 
     <div class="policy" id="shipping"><h2>Shipping policy</h2>
       <ul>
-        <li>We ship across India. Orders are dispatched within ${ph("[X]")} working days after payment is confirmed.</li>
-        <li>Delivery usually takes ${ph("[X–Y]")} working days depending on your location.</li>
-        <li>Shipping charges: ${ph("[free above ₹X / flat ₹X]")}. The exact amount is confirmed on WhatsApp before you pay.</li>
-        <li>You'll receive a tracking number on WhatsApp once your order ships.</li>
+        <li>All orders are placed on Amazon.in. The delivery date and any delivery charge are shown on Amazon before you buy.</li>
+        <li>We ship across India and pack every order in an MNS Collections box.</li>
+        <li>Track your order anytime in Your Orders on Amazon.</li>
       </ul></div>
 
     <div class="policy" id="returns"><h2>Returns &amp; refunds</h2>
       <ul>
-        <li>If your item arrives damaged or wrong, message us on WhatsApp within ${ph("[X]")} days of delivery with an unboxing video and photos.</li>
-        <li>Earrings cannot be returned for hygiene reasons unless damaged on arrival.</li>
-        <li>Approved refunds are sent to your original UPI account within ${ph("[X]")} working days.</li>
-        <li>${ph("[Add whether you offer exchanges, and who pays return shipping.]")}</li>
+        <li>Returns and refunds follow the return policy shown on the product's Amazon page.</li>
+        <li>To return an item or report a problem, go to Your Orders on Amazon and choose the order.</li>
+        <li>Refunds are processed by Amazon to your original payment method.</li>
+        <li>Need help? Message us on WhatsApp — please keep an unboxing video if an item arrives damaged.</li>
       </ul></div>
 
     <div class="policy" id="terms"><h2>Terms of use</h2>
       <ul>
         <li>All products are artificial (imitation) jewellery. Colours may look slightly different in person due to lighting and screens.</li>
-        <li>Prices are in Indian Rupees and may change without notice. The price confirmed on WhatsApp at the time of order applies.</li>
-        <li>An order is confirmed only after payment is received and acknowledged by us.</li>
-        <li>This website is operated by ${ph("[MNS Enterprises / your registered business name]")}.</li>
+        <li>Prices are in Indian Rupees and may change without notice. The price shown on Amazon at checkout applies.</li>
+        <li>Stock shown on this website is updated regularly; Amazon confirms availability when you order.</li>
+        <li>This website is operated by MNS Collections.</li>
       </ul></div>
 
     <div class="policy" id="privacy"><h2>Privacy policy</h2>
       <ul>
-        <li>We collect only what's needed to deliver your order: your name, phone number and delivery address.</li>
-        <li>We use these details only to process and ship your order and to contact you about it.</li>
-        <li>We don't sell or share your details, except with the courier delivering your order.</li>
+        <li>This website doesn't ask for your personal details. Orders and payments happen on Amazon.in under Amazon's privacy notice.</li>
+        <li>We receive only what Amazon shares with sellers to deliver your order, and use it only for that.</li>
+        <li>If you message us on WhatsApp, we use your number only to reply to you.</li>
         <li>To have your details deleted, message us on WhatsApp or email us.</li>
       </ul></div>
 
@@ -424,11 +444,11 @@ function notFound(){
 /* Router */
 function route(){
   const parts = (location.hash.replace(/^#\/?/,"") || "").split("/");
-  const [page, arg] = parts;
+  const [page, arg, arg2] = parts;
   let html;
   if(!page) html = home();
-  else if(page==="shop") html = shop(CATS[arg] ? arg : "");
-  else if(page==="product") html = product(arg);
+  else if(page==="shop") html = shop(arg || "");
+  else if(page==="product") html = product(arg, arg2);
   else if(page==="about") html = about();
   else if(page==="policies") html = policies();
   else html = notFound();
@@ -445,13 +465,19 @@ function route(){
   if(page==="policies" && arg){ const el=document.getElementById(arg); if(el){ el.scrollIntoView(); return; } }
   window.scrollTo(0,0);
   const titles = {shop:"Shop", about:"About", policies:"Policies"};
-  const pr = page==="product" && PRODUCTS.find(x=>x.id===arg);
+  const pr = page==="product" && PRODUCTS && PRODUCTS.find(x=>x.id===arg);
   document.title = (pr ? pr.name : titles[page] || "Style that makes you smile") + " – MNS Collections";
 }
 document.getElementById("navWa").href = waLink("Hi MNS Collections");
 document.getElementById("yr").textContent = new Date().getFullYear();
 window.addEventListener("hashchange", route);
 route();
+fetch(CATALOG_URL).then(r => r.json()).then(d => { if (!d.ok) throw new Error(); PRODUCTS = d.products || []; })
+  .catch(() => { LOAD_ERR = true; })
+  .finally(() => {
+    document.getElementById("footCats").innerHTML = [...cats()].map(([k, v]) => `<li><a href="#/shop/${esc(k)}">${esc(v)}</a></li>`).join("");
+    const y = window.scrollY; route(); if (location.hash.startsWith("#/policies")) return; window.scrollTo(0, y);
+  });
 </script>
 </body>
 </html>
