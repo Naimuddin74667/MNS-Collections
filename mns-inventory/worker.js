@@ -75,6 +75,14 @@ async function ensureTables(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_mov_product ON movements(product_id)`),
     db.prepare(`CREATE INDEX IF NOT EXISTS idx_mov_date ON movements(move_date)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS images (
+      sku TEXT NOT NULL,
+      slot INTEGER NOT NULL,
+      data BLOB NOT NULL,
+      bytes INTEGER NOT NULL,
+      updated_by TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (sku, slot))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS listings (
       parent TEXT PRIMARY KEY,
       data TEXT NOT NULL,
@@ -574,6 +582,63 @@ async function amzBoard(env, db) {
   return json({ ok: true, checkedAt: new Date().toISOString(), count: rows.length, rows });
 }
 
+// ---------- product photos (stored in D1, served publicly so Amazon can fetch them) ----------
+// Slot 1 = main image (Hero), slots 2–9 = other images 1–8.
+// Public: GET /img/<SKU>/<slot>-<version>.jpg
+//   GET  ?action=listImages&sku=<SKU>       → { images:[{slot, bytes, updated_at, url}] }
+//   POST ?action=saveImage   { sku, slot, data }   (data = base64 JPEG, max 1.9 MB)
+//   POST ?action=deleteImage { sku, slot }
+//   POST ?action=amzPushImages { sku, validate? }  (admin) → sends the stored photos to Amazon
+const IMG_MAX = 1900000;
+const imgVer = t => String(t || '').replace(/\D/g, '');
+const imgUrl = (origin, sku, slot, t) => `${origin}/img/${encodeURIComponent(sku)}/${slot}-${imgVer(t)}.jpg`;
+
+async function serveImage(db, m) {
+  const row = await db.prepare('SELECT data FROM images WHERE sku = ? AND slot = ?').bind(decodeURIComponent(m[1]).toUpperCase(), Number(m[2])).first();
+  if (!row) return new Response('Not found', { status: 404, headers: CORS });
+  const body = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data);
+  return new Response(body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS } });
+}
+
+async function listImages(db, url) {
+  const sku = String(url.searchParams.get('sku') || '').toUpperCase();
+  if (!sku) return fail('sku is required');
+  const { results } = await db.prepare('SELECT slot, bytes, updated_at FROM images WHERE sku = ? ORDER BY slot').bind(sku).all();
+  return json({ ok: true, sku, images: results.map(r => ({ ...r, url: imgUrl(url.origin, sku, r.slot, r.updated_at) })) });
+}
+
+async function saveImage(db, body, user) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase(), slot = Math.round(num(body.slot));
+  if (!sku || slot < 1 || slot > 9) return fail('sku and slot 1–9 are required');
+  let bin;
+  try { bin = Uint8Array.from(atob(String(body.data || '').replace(/^data:image\/\w+;base64,/, '')), c => c.charCodeAt(0)); }
+  catch (e) { return fail('Photo data is not valid'); }
+  if (bin.length < 100 || bin[0] !== 0xFF || bin[1] !== 0xD8) return fail('Photo must be a JPEG');
+  if (bin.length > IMG_MAX) return fail('Photo is too large (max 1.9 MB)');
+  await db.prepare(`INSERT INTO images (sku, slot, data, bytes, updated_by) VALUES (?,?,?,?,?)
+    ON CONFLICT(sku, slot) DO UPDATE SET data=excluded.data, bytes=excluded.bytes, updated_by=excluded.updated_by, updated_at=datetime('now')`)
+    .bind(sku, slot, bin, bin.length, user.username).run();
+  return json({ ok: true, sku, slot, bytes: bin.length });
+}
+
+async function deleteImage(db, body) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase(), slot = Math.round(num(body.slot));
+  await db.prepare('DELETE FROM images WHERE sku = ? AND slot = ?').bind(sku, slot).run();
+  return json({ ok: true });
+}
+
+async function amzPushImages(env, db, body, url) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase();
+  if (!sku) return fail('sku is required');
+  const { results } = await db.prepare('SELECT slot, updated_at FROM images WHERE sku = ? ORDER BY slot').bind(sku).all();
+  if (!results.length) return fail('No photos saved for ' + sku);
+  if (!results.some(r => r.slot === 1)) return fail('Add the main photo (slot 1, Hero) first');
+  const patches = results.map(r => ({ op: 'replace',
+    path: '/attributes/' + (r.slot === 1 ? 'main_product_image_locator' : 'other_product_image_locator_' + (r.slot - 1)),
+    value: [{ media_location: imgUrl(url.origin, sku, r.slot, r.updated_at), marketplace_id: SP_MARKETPLACE }] }));
+  return amzPatchItem(env, sku, text(body.productType, 40) || 'EARRING', patches, !!body.validate);
+}
+
 // Look up attribute names in Amazon's product type schema: ?action=amzSchema&productType=EARRING&find=highlight
 async function amzSchema(env, url) {
   const pt = String(url.searchParams.get('productType') || 'EARRING').toUpperCase();
@@ -617,6 +682,8 @@ export default {
     const db = env.DB;
     try {
       await ensureTables(db);
+      const imgMatch = request.method === 'GET' && url.pathname.match(/^\/img\/([^/]+)\/(\d)(?:-\d*)?\.jpg$/i);
+      if (imgMatch) return serveImage(db, imgMatch);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
       // Public
@@ -643,6 +710,9 @@ export default {
         case 'getListing': return getListing(db, url);
         case 'saveListing': return saveListing(db, body, user);
         case 'exportCatalog': return exportCatalog(db);
+        case 'listImages': return listImages(db, url);
+        case 'saveImage': return saveImage(db, body, user);
+        case 'deleteImage': return deleteImage(db, body);
       }
 
       // Admin only
@@ -658,6 +728,7 @@ export default {
         case 'amzPut': return amzPut(env, body);
         case 'amzSchema': return amzSchema(env, url);
         case 'amzBoard': return amzBoard(env, db);
+        case 'amzPushImages': return amzPushImages(env, db, body, url);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {

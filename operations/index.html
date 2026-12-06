@@ -96,6 +96,14 @@ tr:last-child td{border-bottom:none}
 .az-iss{font-size:12px;margin-top:4px;color:var(--warn)}
 .az-iss.ERROR{color:var(--bad)}
 .az-diff{color:var(--warn);font-weight:600}
+.ph-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.ph-slot{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);text-align:center;font-size:12px}
+.ph-slot .ph-box{aspect-ratio:1;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px;color:#999}
+.ph-slot img{width:100%;height:100%;object-fit:contain}
+.ph-slot .ph-act{display:flex;gap:4px;justify-content:center;flex-wrap:wrap}
+.ph-slot .btn{padding:3px 8px;font-size:12px}
+.ph-msg{font-size:13px;margin-top:8px;white-space:pre-line}
+@media (max-width:600px){.ph-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:var(--surface2);border:1px solid var(--line)}
 .tag.in{color:var(--ok)} .tag.out{color:var(--warn)} .tag.adjust{color:var(--accent)}
 .pos{color:var(--ok)} .neg{color:var(--warn)}
@@ -480,6 +488,23 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
   </form>
 </div>
 
+<div class="modal-bg hidden" id="photoModal">
+  <div class="modal wide">
+    <h2>Photos · <span id="phSku"></span></h2>
+    <p class="muted" style="margin:0">Slot 1 is the main photo (Hero); its background is made pure white automatically. Photos are resized to 2000 px JPEG.
+      Tip: <b>Add several</b> picks files by their number (01 Hero, 02 On Ear…).</p>
+    <div class="ph-grid" id="phGrid"></div>
+    <input type="file" id="phFile" accept="image/*" class="hidden">
+    <input type="file" id="phMulti" accept="image/*" multiple class="hidden">
+    <div class="ph-msg muted" id="phMsg"></div>
+    <div class="foot">
+      <button type="button" class="btn" id="phAddMany">Add several…</button>
+      <button type="button" class="btn" data-close>Close</button>
+      <button type="button" class="btn primary" id="phSend">Send photos to Amazon</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-bg hidden" id="moveModal">
   <form class="modal" id="moveForm">
     <h2 id="mmTitle">Stock in</h2>
@@ -749,7 +774,7 @@ function renderAmazonBoard() {
         <td><span class="st ${r.state}">${AZ_LABEL[r.state] || r.state}</span></td>
         <td>${r.state === 'parent' ? '' : `${money(r.amazon.price)} · <span class="${pDiff ? 'az-diff' : ''}">${money(o.price)}</span>`}</td>
         <td>${r.state === 'parent' ? '' : `${r.amazon.qty ?? '—'} · <span class="${qDiff ? 'az-diff' : ''}">${o.stock ?? '—'}</span>`}</td>
-        <td>${esc(r.next)}${iss}${pDiff || qDiff ? '<div class="az-iss">Amazon and MNS Operations differ' + (pDiff ? ' on price' : '') + (qDiff ? (pDiff ? ' and' : ' on') + ' stock' : '') + '.</div>' : ''}</td>
+        <td>${esc(r.next)}${r.state !== 'parent' ? ` <button class="btn" style="padding:2px 8px;font-size:12px" data-photos="${esc(r.sku)}">Photos</button>` : ''}${iss}${pDiff || qDiff ? '<div class="az-iss">Amazon and MNS Operations differ' + (pDiff ? ' on price' : '') + (qDiff ? (pDiff ? ' and' : ' on') + ' stock' : '') + '.</div>' : ''}</td>
       </tr>`;
     }).join('')}
   </table>`;
@@ -757,6 +782,87 @@ function renderAmazonBoard() {
 
 $('azRefresh').addEventListener('click', loadAmazonBoard);
 $('azFilter').addEventListener('change', renderAmazonBoard);
+$('azTable').addEventListener('click', e => { const b = e.target.closest('[data-photos]'); if (b) openPhotos(b.dataset.photos); });
+
+// ---------- photos ----------
+const PH_SLOTS = ['01 Hero (main)', '02 On Ear', '03 Close-up', '04 Styled', '05 Back & Side', '06 Size Guide'];
+let phSku = '', phImages = [], phTarget = 0;
+
+async function openPhotos(sku) {
+  phSku = sku; $('phSku').textContent = sku; $('phMsg').textContent = '';
+  $('photoModal').classList.remove('hidden');
+  await loadPhotos();
+}
+async function loadPhotos() {
+  try { phImages = (await api('listImages', null, '&sku=' + encodeURIComponent(phSku))).images; }
+  catch (e) { phImages = []; toast(e.message, true); }
+  $('phGrid').innerHTML = PH_SLOTS.map((label, i) => {
+    const slot = i + 1, im = phImages.find(x => x.slot === slot);
+    return `<div class="ph-slot"><div class="ph-box">${im ? `<img src="${esc(im.url)}" alt="">` : 'empty'}</div>
+      <div>${esc(label)}${im ? ` · ${Math.round(im.bytes / 1024)} KB` : ''}</div>
+      <div class="ph-act"><button type="button" class="btn" data-up="${slot}">${im ? 'Replace' : 'Add'}</button>
+      ${im ? `<button type="button" class="btn" data-del="${slot}">Remove</button>` : ''}</div></div>`;
+  }).join('');
+}
+function loadImg(file) {
+  return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => rej(new Error('Could not read ' + file.name)); im.src = u; });
+}
+async function prepPhoto(file, slot) {
+  const im = await loadImg(file);
+  const scale = Math.min(1, 2000 / Math.max(im.naturalWidth, im.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.round(im.naturalWidth * scale); c.height = Math.round(im.naturalHeight * scale);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(im, 0, 0, c.width, c.height);
+  if (slot === 1) { // Hero: near-white background → pure white (255), product untouched
+    const d = ctx.getImageData(0, 0, c.width, c.height), p = d.data;
+    for (let i = 0; i < p.length; i += 4) if (Math.min(p[i], p[i + 1], p[i + 2]) >= 246) { p[i] = p[i + 1] = p[i + 2] = 255; }
+    ctx.putImageData(d, 0, 0);
+  }
+  for (let q = 0.92; q >= 0.6; q -= 0.08) {
+    const url = c.toDataURL('image/jpeg', q);
+    if (url.length * 0.75 < 1800000) return url.split(',')[1];
+  }
+  throw new Error('Photo is too large even after compressing');
+}
+async function uploadPhoto(file, slot) {
+  $('phMsg').textContent = `Uploading ${PH_SLOTS[slot - 1]}…`;
+  const data = await prepPhoto(file, slot);
+  await api('saveImage', { sku: phSku, slot, data });
+}
+$('phGrid').addEventListener('click', async e => {
+  const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]');
+  if (up) { phTarget = Number(up.dataset.up); $('phFile').value = ''; $('phFile').click(); }
+  if (del) { try { await api('deleteImage', { sku: phSku, slot: Number(del.dataset.del) }); await loadPhotos(); } catch (err) { toast(err.message, true); } }
+});
+$('phFile').addEventListener('change', async () => {
+  const f = $('phFile').files[0]; if (!f) return;
+  try { await uploadPhoto(f, phTarget); $('phMsg').textContent = 'Saved.'; await loadPhotos(); }
+  catch (err) { $('phMsg').textContent = ''; toast(err.message, true); }
+});
+$('phAddMany').addEventListener('click', () => { $('phMulti').value = ''; $('phMulti').click(); });
+$('phMulti').addEventListener('change', async () => {
+  const files = [...$('phMulti').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const used = new Set();
+  const plan = files.map((f, i) => { const m = f.name.match(/^0?([1-9])\b|^0?([1-9])[\s._-]/); let slot = m ? Number(m[1] || m[2]) : 0;
+    if (!slot || slot > 6 || used.has(slot)) slot = [1, 2, 3, 4, 5, 6].find(s => !used.has(s)) || 0; used.add(slot); return [f, slot]; }).filter(x => x[1]);
+  try { for (const [f, slot] of plan) await uploadPhoto(f, slot); $('phMsg').textContent = `Saved ${plan.length} photo(s).`; }
+  catch (err) { toast(err.message, true); }
+  await loadPhotos();
+});
+$('phSend').addEventListener('click', async () => {
+  const btn = $('phSend'); btn.disabled = true;
+  try {
+    $('phMsg').textContent = 'Checking with Amazon…';
+    const v = await api('amzPushImages', { sku: phSku, validate: true }).catch(e => ({ status: 'ERROR', issues: [{ message: e.message }] }));
+    if (v.status !== 'VALID') { $('phMsg').textContent = 'Amazon did not accept the photos:\n' + (v.issues || []).map(i => '• ' + (i.message || i.code)).join('\n'); return; }
+    const r = await api('amzPushImages', { sku: phSku });
+    $('phMsg').textContent = r.status === 'ACCEPTED' ? 'Sent to Amazon ✓ Photos usually appear on Amazon within 15 minutes to a few hours. Use Refresh on the Amazon tab to check.' : 'Amazon replied: ' + r.status;
+  } catch (err) { $('phMsg').textContent = 'Could not send: ' + err.message; }
+  finally { btn.disabled = false; }
+});
 
 // ===================== DASHBOARD =====================
 function renderDashboard() {
