@@ -6,6 +6,14 @@
 <meta name="robots" content="noindex, nofollow">
 <title>MNS Operations</title>
 <meta name="theme-color" content="#590D20">
+<script>
+// Apply the saved theme before the page draws: light | dark | system
+(function () {
+  var t = 'light'; try { t = localStorage.getItem('mns_theme') || 'light'; } catch (e) {}
+  var dark = t === 'dark' || (t === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+})();
+</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,7 +24,17 @@
   --bg:#FFF8F2; --surface:#FFFFFF; --surface2:#FCEEF1; --line:#EBD9DC; --line2:#F3E6E8;
   --text:#2A1216; --muted:#7D5F64; --accent:#590D20; --accent-strong:#590D20; --accent-hover:#7A1530; --blush:#F5B8C5;
   --ok:#2F7D55; --okbg:#E6F3EC; --warn:#A35F00; --warnbg:#FDF1DE; --bad:#B42318; --badbg:#FDE8E6; --info:#2D5B8A; --infobg:#E7EFF8;
+  --primary:#590D20; --primary-hover:#7A1530; --topbg:rgba(255,248,242,.94); --toast:#2A1216; --bar:#F5B8C5; --shadow:rgba(42,18,22,.12);
   --serif:'Cormorant Garamond',Georgia,serif; --sans:'Jost','Segoe UI',sans-serif; --r:12px;
+  color-scheme:light;
+}
+/* Dark theme: deep burgundy with blush accents */
+:root[data-theme=dark]{
+  --bg:#1A0A0E; --surface:#251117; --surface2:#33171F; --line:#4A2530; --line2:#3A1C24;
+  --text:#F6E4E1; --muted:#C29CA2; --accent:#F0A9B6; --accent-strong:#9E3A4C; --accent-hover:#F5B8C5; --blush:#7A2F3E;
+  --ok:#7BC6A0; --okbg:rgba(123,198,160,.14); --warn:#E8B04A; --warnbg:rgba(232,176,74,.14); --bad:#F08A8F; --badbg:rgba(229,112,122,.16); --info:#8DB7E6; --infobg:rgba(141,183,230,.14);
+  --primary:#B8475B; --primary-hover:#CC5A6E; --topbg:rgba(26,10,14,.92); --toast:#4A2530; --bar:#7A2F3E; --shadow:rgba(0,0,0,.5);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:15px;line-height:1.5}
@@ -31,15 +49,15 @@ a{color:var(--accent)}
 .btn{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer;white-space:nowrap;color:var(--text)}
 .btn:hover{border-color:var(--accent);color:var(--accent)}
 .btn:disabled{opacity:.5;cursor:default}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
-.btn.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover);color:#fff}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff;font-weight:500}
+.btn.primary:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:#fff}
 .btn.sm{padding:3px 9px;font-size:13px}
 .btn.ghost{border-color:transparent;background:none}
 .btn.danger{color:var(--bad)}
 .btn.in{color:var(--ok)} .btn.out{color:var(--warn)}
 label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 11px}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(89,13,32,.08)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--surface2)}
 textarea{resize:vertical}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -66,13 +84,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .nav-btn .ti{font-size:20px}
 .nav-btn:hover{background:var(--surface2);color:var(--text)}
 .nav-btn.active{background:var(--surface2);color:var(--accent);font-weight:500}
-.nav-btn .cnt{margin-left:auto;background:var(--accent);color:#fff;border-radius:10px;font-size:11px;padding:0 7px;font-weight:600}
+.nav-btn .cnt{margin-left:auto;background:var(--primary);color:#fff;border-radius:10px;font-size:11px;padding:0 7px;font-weight:600}
 #side .who{margin-top:auto;padding:10px 12px;font-size:13px;color:var(--muted);border-top:1px solid var(--line2)}
-.top{position:sticky;top:0;z-index:20;background:rgba(255,248,242,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--line2);display:flex;gap:10px;align-items:center;padding:10px 24px}
+.top{position:sticky;top:0;z-index:20;background:var(--topbg);backdrop-filter:blur(6px);border-bottom:1px solid var(--line2);display:flex;gap:10px;align-items:center;padding:10px 24px}
 .top .search{position:relative;flex:1;max-width:520px}
 .top .search input{padding-left:36px}
 .top .search .ti{position:absolute;left:11px;top:9px;color:var(--muted)}
-.sresults{position:absolute;top:42px;left:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(42,18,22,.12);overflow:hidden}
+.sresults{position:absolute;top:42px;left:0;right:0;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px var(--shadow);overflow:hidden}
 .sresults button{display:flex;gap:10px;align-items:center;width:100%;border:none;background:none;padding:9px 12px;text-align:left;cursor:pointer}
 .sresults button:hover,.sresults button.on{background:var(--surface2)}
 .sresults img,.sresults .noimg{width:32px;height:32px;border-radius:6px;object-fit:cover;background:var(--surface2);flex-shrink:0}
@@ -120,13 +138,14 @@ h3{font-size:15px;margin:0 0 10px;font-weight:600;color:var(--text)}
   #bottomNav button{background:none;border:none;display:flex;flex-direction:column;align-items:center;font-size:11px;color:var(--muted);padding:4px;cursor:pointer;position:relative}
   #bottomNav button .ti{font-size:22px}
   #bottomNav button.active{color:var(--accent)}
-  #bottomNav .cnt{position:absolute;top:0;left:55%;background:var(--accent);color:#fff;border-radius:10px;font-size:10px;padding:0 5px}
+  #bottomNav .cnt{position:absolute;top:0;left:55%;background:var(--primary);color:#fff;border-radius:10px;font-size:10px;padding:0 5px}
   .row3{grid-template-columns:1fr 1fr}
   .toolbar input,.toolbar select{min-width:0;flex:1 1 130px}
   .panel td,.panel th{white-space:nowrap}
   .panel td.muted{white-space:normal;min-width:140px}
   .pv-head h1{font-size:24px}
   .toolbar .grow{flex-basis:100%}
+  #themeBtn{display:none}
   .toolbar .check input{flex:none}
   .qe-lines thead{display:none}
   .qe-lines tr{display:grid;grid-template-columns:minmax(0,1fr) 64px 84px 34px;gap:6px;padding:8px 0;border-bottom:1px solid var(--line2)}
@@ -156,8 +175,8 @@ h3{font-size:15px;margin:0 0 10px;font-weight:600;color:var(--text)}
 .allgood{padding:22px;text-align:center;color:var(--ok);background:var(--okbg);border-radius:10px}
 .bars{display:flex;align-items:flex-end;gap:4px;height:130px;padding-top:6px}
 .bars .b{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;min-width:0}
-.bars .b i{display:block;width:100%;max-width:26px;background:var(--blush);border-radius:4px 4px 0 0;min-height:2px}
-.bars .b.today i{background:var(--accent)}
+.bars .b i{display:block;width:100%;max-width:26px;background:var(--bar);border-radius:4px 4px 0 0;min-height:2px}
+.bars .b.today i{background:var(--primary)}
 .bars .b small{font-size:10px;color:var(--muted);margin-top:4px;white-space:nowrap}
 
 /* ---- tables ---- */
@@ -222,7 +241,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 /* ---- stock quick entry ---- */
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
 .seg button{border:none;background:none;padding:8px 16px;cursor:pointer;color:var(--muted);display:flex;gap:6px;align-items:center}
-.seg button.on{background:var(--accent);color:#fff}
+.seg button.on{background:var(--primary);color:#fff}
 .qe-lines{width:100%;margin-top:10px}
 .qe-lines td{padding:4px 4px;border:none}
 .qe-lines th{border:none;padding:4px}
@@ -281,7 +300,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .img-pick .prev img{width:100%;height:100%;object-fit:cover}
 .var-note{font-size:12px;color:var(--accent);margin-top:4px;min-height:16px}
 .lbl-link{float:right;font-size:12px;cursor:pointer;color:var(--accent);background:none;border:none;padding:0}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--text);color:#fff;padding:10px 18px;border-radius:10px;z-index:99;font-size:14px;max-width:90vw;white-space:pre-line}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--toast);color:#fff;padding:10px 18px;border-radius:10px;z-index:99;font-size:14px;max-width:90vw;white-space:pre-line}
 .toast.err{background:var(--bad)}
 .empty{padding:36px;text-align:center;color:var(--muted);background:var(--surface);border:1px dashed var(--line);border-radius:var(--r)}
 @media (max-width:700px){.toast{bottom:84px}}
@@ -296,7 +315,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .pr-f input{text-align:right}
 .pr-f .check{margin:0;color:var(--text)}
 .pr-sub{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin:16px 0 4px}
-.pr-tag{position:relative;background:linear-gradient(160deg,var(--accent-strong),#7a2a36);border-radius:16px;padding:22px 22px 18px 52px;color:#fff}
+.pr-tag{position:relative;background:linear-gradient(160deg,var(--primary),#3d0815);border-radius:16px;padding:22px 22px 18px 52px;color:#fff}
 .pr-tag::before{content:"";position:absolute;left:18px;top:50%;width:16px;height:16px;margin-top:-8px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 3px var(--accent)}
 .pr-tag .k{font-size:13px;color:#f6d6d9}
 .pr-big{font-family:var(--serif);font-weight:700;font-size:clamp(52px,8vw,84px);line-height:1;white-space:nowrap}
@@ -323,7 +342,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 
 
 .pr-tag .k,.pr-trio span{color:#F9DCE3}
-.pr-apply .btn{background:#fff;border-color:#fff;color:var(--accent)}
+.pr-apply .btn{background:#fff;border-color:#fff;color:#590D20}
 .pr-tag::before{background:var(--bg);box-shadow:inset 0 0 0 3px var(--blush)}
 </style>
 </head>
@@ -361,6 +380,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
         <div class="sresults hidden" id="gResults"></div>
       </div>
       <div class="spacer"></div>
+      <button class="btn ghost" id="themeBtn" aria-label="Switch light or dark theme" title="Switch light / dark"><i class="ti ti-moon"></i></button>
       <button class="btn qa" id="qaSale" title="Record a sale"><i class="ti ti-shopping-bag-minus"></i><span>Sale</span></button>
       <button class="btn primary qa" id="qaBuy" title="Record a purchase"><i class="ti ti-package-import"></i><span>Purchase</span></button>
     </div>
@@ -633,6 +653,12 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
       <div data-view="settings" class="hidden">
         <div class="page-h"><h1>Settings</h1></div>
         <div class="panels">
+          <div class="panel">
+            <h3>Appearance</h3>
+            <label for="themeSel">Theme</label>
+            <select id="themeSel"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Match this device</option></select>
+            <p class="hint">Saved on this device. The sun / moon button at the top switches quickly.</p>
+          </div>
           <form class="panel" id="pwForm">
             <h3>Change password</h3>
             <label>Current password</label><input type="password" id="pwOld" required autocomplete="current-password">
@@ -2286,8 +2312,24 @@ $('userForm').addEventListener('submit', async e => {
   } catch (err) { toast(err.message, true); }
 });
 
-boot();
+// ===================== THEME =====================
+const themePref = () => { try { return localStorage.getItem('mns_theme') || 'light'; } catch (e) { return 'light'; } };
+const darkMq = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+function applyTheme() {
+  const t = themePref(), dark = t === 'dark' || (t === 'system' && darkMq && darkMq.matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  document.querySelector('meta[name=theme-color]').content = dark ? '#1A0A0E' : '#590D20';
+  $('themeBtn').innerHTML = `<i class="ti ${dark ? 'ti-sun' : 'ti-moon'}"></i>`;
+  $('themeBtn').title = dark ? 'Switch to light' : 'Switch to dark';
+  $('themeSel').value = t;
+}
+function setTheme(t) { try { localStorage.setItem('mns_theme', t); } catch (e) {} applyTheme(); }
+$('themeBtn').addEventListener('click', () => setTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'));
+$('themeSel').addEventListener('change', e => setTheme(e.target.value));
+if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { if (themePref() === 'system') applyTheme(); });
+applyTheme();
 
+boot();
 </script>
 <script>
 // Stop mouse-wheel from changing a focused number field (typing only)
