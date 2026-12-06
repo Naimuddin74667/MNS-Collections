@@ -590,7 +590,7 @@ function card(p, only) {
   const off = v.mrp ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const badge = st.s === "out" ? `<span class="badge out">Sold out</span>` : st.s === "low" ? `<span class="badge low">Only ${st.left} left</span>` : p.isNew ? `<span class="badge">New</span>` : "";
   return `<a class="pc" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
-    <div class="p-img"${imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
+    <div class="p-img"${(only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout) ? ` data-ready="${esc(only ? only.cutout : p.variants.find(x => x.cutout).cutout)}"` : imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
       <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true"></div>
     <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
     <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
@@ -933,6 +933,7 @@ function cutout(url) {
   CUTS.set(url, job); return job;
 }
 function applyCut(box) {
+  if (box.dataset.ready) { const im = box.querySelector(".cut"); im.onload = () => box.classList.add("cutready"); im.src = box.dataset.ready; return; }
   const url = box.dataset.cut; if (!url || box.dataset.cutDone) return; box.dataset.cutDone = 1;
   const q = () => cutout(url).then(src => { const im = box.querySelector(".cut"); im.onload = () => box.classList.add("cutready"); im.src = src; }).catch(() => {});
   (window.requestIdleCallback || setTimeout)(q);
@@ -941,7 +942,7 @@ const cutIO = "IntersectionObserver" in window ? new IntersectionObserver(es => 
 const canHover = matchMedia("(hover: hover)").matches;
 // phones: the piece pops up while its card is in the middle of the screen
 const popIO = !canHover && "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => en.target.classList.toggle("pop", en.isIntersecting)), { rootMargin: "-35% 0px -35% 0px" }) : null;
-new MutationObserver(() => document.querySelectorAll(".p-img[data-cut]:not([data-seen])").forEach(b => {
+new MutationObserver(() => document.querySelectorAll(".p-img[data-cut]:not([data-seen]),.p-img[data-ready]:not([data-seen])").forEach(b => {
   b.dataset.seen = 1; cutIO ? cutIO.observe(b) : applyCut(b); if (popIO) popIO.observe(b.closest(".pc"));
 })).observe(document.body, { childList: true, subtree: true });
 

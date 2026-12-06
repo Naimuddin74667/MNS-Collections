@@ -662,13 +662,16 @@ async function amzBoard(env, db) {
 //   POST ?action=amzPushImages { sku, validate? }  (admin) → sends the stored photos to Amazon
 const IMG_MAX = 1900000;
 const imgVer = t => String(t || '').replace(/\D/g, '');
-const imgUrl = (origin, sku, slot, t) => `${origin}/img/${encodeURIComponent(sku)}/${slot}-${imgVer(t)}.jpg`;
+// Slot 10 = cut-out (transparent WebP/PNG) for the website; never sent to Amazon
+const CUT_SLOT = 10;
+const imgUrl = (origin, sku, slot, t) => `${origin}/img/${encodeURIComponent(sku)}/${slot}-${imgVer(t)}.${slot === CUT_SLOT ? 'webp' : 'jpg'}`;
+const imgType = b => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : 'image/jpeg';
 
 async function serveImage(db, m) {
   const row = await db.prepare('SELECT data FROM images WHERE sku = ? AND slot = ?').bind(decodeURIComponent(m[1]).toUpperCase(), Number(m[2])).first();
   if (!row) return new Response('Not found', { status: 404, headers: CORS });
   const body = row.data instanceof ArrayBuffer ? row.data : new Uint8Array(row.data);
-  return new Response(body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS } });
+  return new Response(body, { headers: { 'Content-Type': imgType(body instanceof ArrayBuffer ? new Uint8Array(body) : body), 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS } });
 }
 
 async function listImages(db, url) {
@@ -680,11 +683,12 @@ async function listImages(db, url) {
 
 async function saveImage(db, body, user) {
   const sku = String(text(body.sku, 60) || '').toUpperCase(), slot = Math.round(num(body.slot));
-  if (!sku || slot < 1 || slot > 9) return fail('sku and slot 1–9 are required');
+  if (!sku || slot < 1 || (slot > 9 && slot !== CUT_SLOT)) return fail('sku and slot 1–9 (or 10 for the cut-out) are required');
   let bin;
   try { bin = Uint8Array.from(atob(String(body.data || '').replace(/^data:image\/\w+;base64,/, '')), c => c.charCodeAt(0)); }
   catch (e) { return fail('Photo data is not valid'); }
-  if (bin.length < 100 || bin[0] !== 0xFF || bin[1] !== 0xD8) return fail('Photo must be a JPEG');
+  if (bin.length < 100) return fail('Photo data is not valid');
+  if (slot === CUT_SLOT ? imgType(bin) === 'image/jpeg' : imgType(bin) !== 'image/jpeg') return fail(slot === CUT_SLOT ? 'The cut-out must be a transparent PNG or WebP' : 'Photo must be a JPEG');
   if (bin.length > IMG_MAX) return fail('Photo is too large (max 1.9 MB)');
   await db.prepare(`INSERT INTO images (sku, slot, data, bytes, updated_by) VALUES (?,?,?,?,?)
     ON CONFLICT(sku, slot) DO UPDATE SET data=excluded.data, bytes=excluded.bytes, updated_by=excluded.updated_by, updated_at=datetime('now')`)
@@ -701,7 +705,7 @@ async function deleteImage(db, body) {
 async function amzPushImages(env, db, body, url) {
   const sku = String(text(body.sku, 60) || '').toUpperCase();
   if (!sku) return fail('sku is required');
-  const { results } = await db.prepare('SELECT slot, updated_at FROM images WHERE sku = ? ORDER BY slot').bind(sku).all();
+  const { results } = await db.prepare('SELECT slot, updated_at FROM images WHERE sku = ? AND slot <= 9 ORDER BY slot').bind(sku).all();
   if (!results.length) return fail('No photos saved for ' + sku);
   if (!results.some(r => r.slot === 1)) return fail('Add the main photo (slot 1, Hero) first');
   const patches = results.map(r => ({ op: 'replace',
@@ -1116,7 +1120,8 @@ async function shopCatalog(db, url, request, ctx) {
   ]);
   const liveOf = Object.fromEntries(live.map(l => [l.sku, l]));
   const imgsOf = {};
-  imgs.forEach(i => (imgsOf[i.sku] = imgsOf[i.sku] || []).push(imgUrl(url.origin, i.sku, i.slot, i.updated_at)));
+  const cutOf = {};
+  imgs.forEach(i => i.slot === CUT_SLOT ? (cutOf[i.sku] = imgUrl(url.origin, i.sku, i.slot, i.updated_at)) : (imgsOf[i.sku] = imgsOf[i.sku] || []).push(imgUrl(url.origin, i.sku, i.slot, i.updated_at)));
   const raw = Object.fromEntries(lrows.map(r => { try { return [r.parent, JSON.parse(r.data)]; } catch (e) { return [r.parent, null]; } }));
   const rows = applyComboStock(prods);
   const fams = new Map();
@@ -1137,7 +1142,7 @@ async function shopCatalog(db, url, request, ctx) {
       return { sku, label: combo ? 'Combo' : (colour || 'One size'), colour, combo,
         price: p.sell_price, mrp: p.mrp > p.sell_price ? p.mrp : null,
         stock: stock <= 0 ? 'out' : stock <= SHOP_LOW ? 'low' : 'in', left: stock > 0 && stock <= SHOP_LOW ? stock : null,
-        url: 'https://www.amazon.in/dp/' + l.asin, images: (imgsOf[sku] && imgsOf[sku].length ? imgsOf[sku] : [l.image]) };
+        url: 'https://www.amazon.in/dp/' + l.asin, cutout: cutOf[sku] || null, images: (imgsOf[sku] && imgsOf[sku].length ? imgsOf[sku] : [l.image]) };
     }).filter(Boolean);
     if (!variants.length) continue;
     const base = resolveListing({ ...(singles[0] || items[0]), sku: key, cost_price: 0 }, famRaw ? { ...famRaw, variants: {}, colour: '' } : null);
@@ -1171,7 +1176,7 @@ export default {
     const db = env.DB;
     try {
       await ensureTables(db);
-      const imgMatch = request.method === 'GET' && url.pathname.match(/^\/img\/([^/]+)\/(\d)(?:-\d*)?\.jpg$/i);
+      const imgMatch = request.method === 'GET' && url.pathname.match(/^\/img\/([^/]+)\/(\d{1,2})(?:-\d*)?\.(?:jpg|webp)$/i);
       if (imgMatch) return serveImage(db, imgMatch);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
