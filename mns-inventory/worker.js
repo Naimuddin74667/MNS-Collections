@@ -659,6 +659,7 @@ async function amzBoard(env, db) {
 //   GET  ?action=listImages&sku=<SKU>       → { images:[{slot, bytes, updated_at, url}] }
 //   POST ?action=saveImage   { sku, slot, data }   (data = base64 JPEG, max 1.9 MB)
 //   POST ?action=deleteImage { sku, slot }
+//   POST ?action=moveImage   { sku, from, to }   → swaps two positions
 //   POST ?action=amzPushImages { sku, validate? }  (admin) → sends the stored photos to Amazon
 const IMG_MAX = 1900000;
 const imgVer = t => String(t || '').replace(/\D/g, '');
@@ -708,10 +709,27 @@ async function amzPushImages(env, db, body, url) {
   const { results } = await db.prepare('SELECT slot, updated_at FROM images WHERE sku = ? AND slot <= 9 ORDER BY slot').bind(sku).all();
   if (!results.length) return fail('No photos saved for ' + sku);
   if (!results.some(r => r.slot === 1)) return fail('Add the main photo (slot 1, Hero) first');
-  const patches = results.map(r => ({ op: 'replace',
-    path: '/attributes/' + (r.slot === 1 ? 'main_product_image_locator' : 'other_product_image_locator_' + (r.slot - 1)),
-    value: [{ media_location: imgUrl(url.origin, sku, r.slot, r.updated_at), marketplace_id: SP_MARKETPLACE }] }));
-  return amzPatchItem(env, sku, text(body.productType, 40) || 'EARRING', patches, !!body.validate);
+  const it = await amzItem(env, sku);
+  if (it.status === 404) return fail(sku + ' is not on Amazon yet');
+  const attrs = (it.ok && it.data.attributes) || {};
+  const loc = (r) => [{ media_location: imgUrl(url.origin, sku, r.slot, r.updated_at), marketplace_id: SP_MARKETPLACE }];
+  // Hero → main image; the rest go to other images 1..n in the order shown (gaps closed)
+  const more = results.filter(r => r.slot > 1);
+  const patches = [{ op: 'replace', path: '/attributes/main_product_image_locator', value: loc(results[0]) }];
+  more.forEach((r, i) => patches.push({ op: 'replace', path: '/attributes/other_product_image_locator_' + (i + 1), value: loc(r) }));
+  // Remove extra photos still on Amazon from before
+  for (let i = more.length + 1; i <= 8; i++) if (attrs['other_product_image_locator_' + i])
+    patches.push({ op: 'delete', path: '/attributes/other_product_image_locator_' + i, value: [{ marketplace_id: SP_MARKETPLACE }] });
+  return amzPatchItem(env, sku, it.ok ? productTypeOf(it.data) : (text(body.productType, 40) || 'EARRING'), patches, !!body.validate);
+}
+
+// Swap two photo positions (1–9): { sku, from, to }. Both get a new version so Amazon and caches pick up the change.
+async function moveImage(db, body) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase(), a = Math.round(num(body.from)), b = Math.round(num(body.to));
+  if (!sku || a < 1 || a > 9 || b < 1 || b > 9 || a === b) return fail('sku and two positions 1–9 are required');
+  const q = (x, y) => db.prepare("UPDATE images SET slot = ?, updated_at = datetime('now') WHERE sku = ? AND slot = ?").bind(y, sku, x);
+  await db.batch([q(a, -1), q(b, a), q(-1, b)]);
+  return json({ ok: true });
 }
 
 // Look up attribute names in Amazon's product type schema: ?action=amzSchema&productType=EARRING&find=highlight
@@ -1218,6 +1236,7 @@ export default {
         case 'listImages': return listImages(db, url);
         case 'saveImage': return saveImage(db, body, user);
         case 'deleteImage': return deleteImage(db, body);
+        case 'moveImage': return moveImage(db, body);
         case 'amzOrders': return amzOrders(db);
       }
 

@@ -273,6 +273,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .ph-slot img{width:100%;height:100%;object-fit:contain}
 .ph-slot .ph-act{display:flex;gap:4px;justify-content:center;flex-wrap:wrap;margin-top:4px}
 .ph-slot .btn{padding:2px 8px;font-size:12px}
+.ph-slot[draggable=true]{cursor:grab}.ph-slot.drop{outline:2px dashed var(--burgundy,#590D20);outline-offset:2px}
+.ph-slot .ph-mv{padding:2px 6px}
 .ph-msg{font-size:13px;margin-top:8px;white-space:pre-line}
 @media (max-width:1100px){.ph-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:500px){.ph-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -482,10 +484,11 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
           <div class="panel">
             <div class="page-h" style="margin:0"><h3 style="margin:0">Photos · <span id="phSku"></span></h3><span class="grow"></span>
               <button type="button" class="btn sm amz-only" id="phFromAmz" title="Fill empty slots with the photos already on Amazon"><i class="ti ti-download"></i> Copy from Amazon</button>
-              <button type="button" class="btn sm" id="phAddMany"><i class="ti ti-upload"></i> Add several…</button>
+              <button type="button" class="btn sm" id="phAddMany"><i class="ti ti-upload"></i> Bulk upload…</button>
               <button type="button" class="btn sm primary amz-only" id="phSend"><i class="ti ti-send"></i> Send photos to Amazon</button></div>
             <p class="hint">Slot 1 is the main photo (Hero); its background is made pure white automatically. Photos are resized to 2000 px JPEG.
-              <b>Add several</b> picks files by their number (01 Hero, 02 On Ear…); a file with "cutout" in its name goes to the Cut-out slot. Photos 1–6 go to Amazon and the website; the Cut-out (transparent PNG) is used only for the website's pop-out cards.</p>
+              Slots 2–9 are for any extra photos (on model, close-up, size chart, packaging…), up to 8. <b>Drag</b> a photo, or use the arrows, to change the order.
+              <b>Bulk upload</b> (or drop files from your folder onto the photos) places files by the number at the start of the name (01…, 02…); files without a number fill the empty slots. A file with "cutout" in its name goes to the Cut-out slot. Photos 1–9 go to Amazon and the website in this order; the Cut-out (transparent PNG) is used only for the website's pop-out cards.</p>
             <div class="ph-grid" id="phGrid"></div>
             <input type="file" id="phFile" accept="image/*" class="hidden">
             <input type="file" id="phMulti" accept="image/*" multiple class="hidden">
@@ -2047,20 +2050,35 @@ $('lfSend').addEventListener('click', e => {
 });
 
 // ---------- photos ----------
-const PH_SLOTS = ['01 Hero (main)', '02 On Ear', '03 Close-up', '04 Styled', '05 Back & Side', '06 Size Guide'];
-let phSku = '', phImages = [], phTarget = 0;
+const PH_MAX = 9, phLabel = slot => slot === 10 ? 'Cut-out (PNG) · website' : slot === 1 ? '1 · Hero (main)' : String(slot);
+let phSku = '', phImages = [], phTarget = 0, phDrag = 0;
 
 async function loadPhotos() {
   try { phImages = (await api('listImages', null, '&sku=' + encodeURIComponent(phSku))).images; }
   catch (e) { phImages = []; toast(e.message, true); }
-  $('phGrid').innerHTML = [...PH_SLOTS.map((label, i) => [i + 1, label]), [10, 'Cut-out (PNG) · website']].map(([slot, label]) => {
-    const im = phImages.find(x => x.slot === slot), cut = slot === 10;
-    return `<div class="ph-slot" ${cut ? 'title="Transparent PNG of the piece (background removed). Used for the pop-out cards on the website; not sent to Amazon."' : ''}><div class="ph-box" ${cut ? 'style="background:repeating-conic-gradient(#f3e6e8 0 25%,#fff 0 50%) 0 0/16px 16px"' : ''}>${im ? `<img src="${esc(im.url)}" alt="">` : cut ? 'no cut-out' : 'empty'}</div>
-      <div>${esc(label)}${im ? ` · ${Math.round(im.bytes / 1024)} KB` : ''}</div>
-      <div class="ph-act"><button type="button" class="btn" data-up="${slot}">${im ? 'Replace' : 'Add'}</button>
-      ${im ? `<button type="button" class="btn" data-del="${slot}">Remove</button>` : ''}</div></div>`;
+  const filled = phImages.filter(x => x.slot <= PH_MAX).map(x => x.slot);
+  const last = Math.min(PH_MAX, Math.max(1, ...filled) + 1); // show up to the last photo plus one empty slot
+  const slots = [...Array.from({ length: last }, (_, i) => i + 1), 10];
+  $('phGrid').innerHTML = slots.map(slot => {
+    const im = phImages.find(x => x.slot === slot), cut = slot === 10, mv = im && !cut;
+    return `<div class="ph-slot" data-slot="${slot}" ${mv ? 'draggable="true" title="Drag to change the order"' : ''} ${cut ? 'title="Transparent PNG of the piece (background removed). Used for the pop-out cards on the website; not sent to Amazon."' : ''}><div class="ph-box" ${cut ? 'style="background:repeating-conic-gradient(#f3e6e8 0 25%,#fff 0 50%) 0 0/16px 16px"' : ''}>${im ? `<img src="${esc(im.url)}" alt="" draggable="false">` : cut ? 'no cut-out' : 'empty'}</div>
+      <div>${esc(phLabel(slot))}${im ? ` · ${Math.round(im.bytes / 1024)} KB` : ''}</div>
+      <div class="ph-act">${mv && slot > 1 ? `<button type="button" class="btn ph-mv" data-mv="${slot}" data-to="${slot - 1}" title="Move left">‹</button>` : ''}<button type="button" class="btn" data-up="${slot}">${im ? 'Replace' : 'Add'}</button>
+      ${im ? `<button type="button" class="btn" data-del="${slot}">Remove</button>` : ''}${mv && slot < last && slot < PH_MAX ? `<button type="button" class="btn ph-mv" data-mv="${slot}" data-to="${slot + 1}" title="Move right">›</button>` : ''}</div></div>`;
   }).join('');
 }
+async function movePhoto(from, to) {
+  if (!from || !to || from === to || from > PH_MAX || to > PH_MAX) return;
+  $('phMsg').textContent = 'Moving…';
+  try { await api('moveImage', { sku: phSku, from, to }); $('phMsg').textContent = to === 1 ? 'Moved to Hero. Send photos to Amazon to update the listing.' : 'Order changed. Send photos to Amazon to update the listing.'; }
+  catch (err) { $('phMsg').textContent = ''; toast(err.message, true); }
+  await loadPhotos();
+}
+$('phGrid').addEventListener('dragstart', e => { const el = e.target.closest('.ph-slot[draggable=true]'); if (!el) return; phDrag = Number(el.dataset.slot); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(phDrag)); });
+$('phGrid').addEventListener('dragover', e => { const el = e.target.closest('.ph-slot'); if (!phDrag || !el || Number(el.dataset.slot) > PH_MAX) return; e.preventDefault(); $('phGrid').querySelectorAll('.drop').forEach(x => x !== el && x.classList.remove('drop')); el.classList.add('drop'); });
+$('phGrid').addEventListener('dragleave', e => { const el = e.target.closest('.ph-slot'); if (el && !el.contains(e.relatedTarget)) el.classList.remove('drop'); });
+$('phGrid').addEventListener('drop', e => { const el = e.target.closest('.ph-slot'); e.preventDefault(); $('phGrid').querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); const from = phDrag; phDrag = 0; if (el) movePhoto(from, Number(el.dataset.slot)); });
+$('phGrid').addEventListener('dragend', () => { phDrag = 0; $('phGrid').querySelectorAll('.drop').forEach(x => x.classList.remove('drop')); });
 function loadImg(file) {
   return new Promise((res, rej) => { const u = URL.createObjectURL(file), im = new Image();
     im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => rej(new Error('Could not read ' + file.name)); im.src = u; });
@@ -2098,12 +2116,13 @@ async function prepPhoto(file, slot) {
   throw new Error('Photo is too large even after compressing');
 }
 async function uploadPhoto(file, slot) {
-  $('phMsg').textContent = `Uploading ${slot === 10 ? 'cut-out' : PH_SLOTS[slot - 1]}…`;
+  $('phMsg').textContent = `Uploading ${slot === 10 ? 'cut-out' : slot === 1 ? 'Hero' : 'photo ' + slot}…`;
   const data = await prepPhoto(file, slot);
   await api('saveImage', { sku: phSku, slot, data });
 }
 $('phGrid').addEventListener('click', async e => {
-  const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]');
+  const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]'), mv = e.target.closest('[data-mv]');
+  if (mv) return movePhoto(Number(mv.dataset.mv), Number(mv.dataset.to));
   if (up) { phTarget = Number(up.dataset.up); $('phFile').value = ''; $('phFile').click(); }
   if (del) { try { await api('deleteImage', { sku: phSku, slot: Number(del.dataset.del) }); await loadPhotos(); } catch (err) { toast(err.message, true); } }
 });
@@ -2113,16 +2132,25 @@ $('phFile').addEventListener('change', async () => {
   catch (err) { $('phMsg').textContent = ''; toast(err.message, true); }
 });
 $('phAddMany').addEventListener('click', () => { $('phMulti').value = ''; $('phMulti').click(); });
-$('phMulti').addEventListener('change', async () => {
-  const files = [...$('phMulti').files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const used = new Set();
-  const plan = files.map((f, i) => { if (/cut-?out|transparent|\.png$/i.test(f.name) && /cut|transp/i.test(f.name)) { used.add(10); return [f, 10]; }
-    const m = f.name.match(/^0?([1-9])\b|^0?([1-9])[\s._-]/); let slot = m ? Number(m[1] || m[2]) : 0;
-    if (!slot || slot > 6 || used.has(slot)) slot = [1, 2, 3, 4, 5, 6].find(s => !used.has(s)) || 0; used.add(slot); return [f, slot]; }).filter(x => x[1]);
+$('phMulti').addEventListener('change', () => bulkUpload([...$('phMulti').files]));
+async function bulkUpload(list) {
+  const files = list.filter(f => /^image\//.test(f.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const used = new Set(), taken = new Set(phImages.map(x => x.slot)), numbered = [], rest = [];
+  for (const f of files) {
+    if (/cut|transp/i.test(f.name) && /cut-?out|transparent|\.png$/i.test(f.name)) { if (!used.has(10)) { used.add(10); numbered.push([f, 10]); } continue; }
+    const m = f.name.match(/^0?([1-9])(?!\d)/), n = m ? Number(m[1]) : 0;
+    if (n && !used.has(n)) { used.add(n); numbered.push([f, n]); } else rest.push(f);
+  }
+  const free = Array.from({ length: PH_MAX }, (_, i) => i + 1).filter(s => !used.has(s) && !taken.has(s));
+  const plan = [...numbered, ...rest.map(f => [f, free.shift() || 0])].filter(x => x[1]);
+  if (!files.length) return;
+  if (plan.length < files.length) toast(`${files.length - plan.length} file(s) skipped — all 9 photo slots are full.`, true);
   try { for (const [f, slot] of plan) await uploadPhoto(f, slot); $('phMsg').textContent = `Saved ${plan.length} photo(s).`; }
   catch (err) { toast(err.message, true); }
   await loadPhotos();
-});
+}
+$('phGrid').addEventListener('dragover', e => { if (!phDrag && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
+$('phGrid').addEventListener('drop', e => { if (phDrag || !e.dataTransfer.files.length) return; e.preventDefault(); e.stopImmediatePropagation(); bulkUpload([...e.dataTransfer.files]); }, true);
 $('phSend').addEventListener('click', async () => {
   const btn = $('phSend'); btn.disabled = true;
   try {
