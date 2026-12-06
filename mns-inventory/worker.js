@@ -979,6 +979,16 @@ const DROP_KEYS = /^(main_product_image_locator|other_product_image_locator_\d+|
 const TYPE_KEYS = ['back_finding', 'earring_design', 'item_type_name', 'recommended_browse_nodes', 'theme', 'item_dimensions', 'item_weight',
   'gem_type', 'stones', 'material', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
 const splitList = v => String(v || '').split(/[,/]+/).map(x => x.trim()).filter(Boolean);
+// Amazon's stone lists are fixed: glass/crystal beads go as simulated "Crystal"; colour names map to Amazon's colour families
+const amzStoneType = s => /pearl/i.test(s || '') ? 'Pearl' : 'Crystal';
+function stoneColour(c) {
+  const n = String(c || '').toLowerCase();
+  const rules = [[/multi/, 'Multiple Colors'], [/pista|lime|olive|pistachio/, 'Yellow Green'], [/aqua|turquoise|teal|sea/, 'Sea Blue'], [/lavender|lilac/, 'Lavender'],
+    [/amethyst|purple|wine/, 'Purple'], [/green/, 'Green'], [/blue|sapphire|navy/, 'Blue'], [/pink|blush|peach/, 'Pink'], [/coral|orange/, 'Orange'],
+    [/ruby|red|maroon/, 'Red'], [/yellow|topaz|lemon/, 'Yellow'], [/champagne/, 'Champagne'], [/ivory|pearl white|white/, 'White'], [/clear|crystal/, 'Clear'],
+    [/black|gunmetal/, 'Black'], [/brown/, 'Brown'], [/grey|gray|oxidised/, 'Gray'], [/rose gold|gold/, 'Gold'], [/silver/, 'Silver']];
+  return (rules.find(([r]) => r.test(n)) || [0, 'Other Color'])[1];
+}
 function typeAttrs(a, d, fix) {
   for (const k of TYPE_KEYS) delete a[k];
   const raw = (d.role === 'combo' && fix.comboRaw) || fix.raw || {}, M = SP_MARKETPLACE;
@@ -988,10 +998,10 @@ function typeAttrs(a, d, fix) {
   if (raw.closure && fix.productType === 'BRACELET') a.clasp_type = TEXT(raw.closure);
   const w = Number(raw.weight_g); if (w > 0) a.item_weight = [{ value: w, unit: 'grams', marketplace_id: M }];
   const n = (String(raw.pack_contents || '').match(/^\s*(\d+)/) || [])[1]; if (n && Number(n) > 1) a.number_of_items = [{ value: Number(n), marketplace_id: M }];
-  const stoneCol = d.role === 'combo' ? 'Multicolour' : (d.colour || 'Multicolour');
-  if (raw.stone) a.stones = [{ id: 1, type: { value: raw.stone, language_tag: 'en_IN' }, color: { value: stoneCol, language_tag: 'en_IN' },
+  const stoneCol = d.role === 'combo' ? 'Multiple Colors' : stoneColour(d.colour);
+  if (raw.stone) a.stones = [{ id: 1, type: { value: amzStoneType(raw.stone), language_tag: 'en_IN' }, color: { value: stoneCol, language_tag: 'en_IN' },
     creation_method: { value: 'Simulated', language_tag: 'en_IN' }, treatment_method: { value: 'Not Treated', language_tag: 'en_IN' }, marketplace_id: M }];
-  a.gem_type = TEXT(raw.gem_type || (/glass/i.test(raw.stone || '') ? 'Glass' : /crystal|cz|zircon/i.test(raw.stone || '') ? 'Crystal' : 'Glass'));
+  a.gem_type = TEXT(raw.gem_type || amzStoneType(raw.stone));
   // Length: "16 cm around" in the size text, else none
   const len = (String(raw.size || '').match(/(\d+(?:\.\d+)?)\s*cm\s*around/i) || [])[1];
   if (len) a.item_length = [{ value: Number(len), unit: 'centimeters', marketplace_id: M }];
