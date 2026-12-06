@@ -570,7 +570,7 @@ async function amzBoard(env, db) {
       next: 'Not on Amazon yet.', issues: [], amazon: { price: null, qty: null },
       ours: { name: p.name, price: p.sell_price, mrp: p.mrp, stock: p.stock, asin: p.amazon_asin, active: true } });
   }
-  rows.sort((a, b) => a.sku.localeCompare(b.sku));
+  rows.sort((a, b) => (a.state === 'notlisted') - (b.state === 'notlisted') || a.sku.localeCompare(b.sku));
   return json({ ok: true, checkedAt: new Date().toISOString(), count: rows.length, rows });
 }
 
