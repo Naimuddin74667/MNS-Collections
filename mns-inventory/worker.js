@@ -442,6 +442,7 @@ async function exportCatalog(db) {
 //   GET  ?action=amzGetItem&sku=<SKU>         → Amazon's copy of a listing (summaries, attributes, issues, offers)
 //   POST ?action=amzSetTitle  { sku, title, productType?, validate? }   → change item_name on Amazon
 //   POST ?action=amzPatch     { sku, productType, patches, validate? }  → any JSON-Patch on a listing
+//   POST ?action=amzPut       { sku, productType, attributes, validate? } → create a new listing (or replace one)
 // validate:true sends mode=VALIDATION_PREVIEW: Amazon checks the change but does not apply it.
 const SP_HOST = 'https://sellingpartnerapi-eu.amazon.com';
 const SP_MARKETPLACE = 'A21TJRUUN4KGV'; // Amazon.in
@@ -514,6 +515,17 @@ async function amzSetTitle(env, body) {
   }], !!body.validate);
 }
 
+// Create or fully replace a listing: { sku, productType, attributes, requirements?, validate? }
+async function amzPut(env, body) {
+  const sku = text(body.sku, 60), productType = text(body.productType, 40);
+  if (!sku || !productType || !body.attributes || typeof body.attributes !== 'object') return fail('sku, productType and attributes are required');
+  const q = `?marketplaceIds=${SP_MARKETPLACE}` + (body.validate ? '&mode=VALIDATION_PREVIEW' : '');
+  const payload = { productType, requirements: text(body.requirements, 40) || 'LISTING', attributes: body.attributes };
+  const r = await spCall(env, 'PUT', spItemPath(env, sku) + q, payload);
+  return json({ ok: r.ok && r.data.status !== 'INVALID', httpStatus: r.status, validateOnly: !!body.validate,
+    status: r.data.status, submissionId: r.data.submissionId, issues: r.data.issues || r.data.errors || [] });
+}
+
 async function amzPatch(env, body) {
   const sku = text(body.sku, 60), productType = text(body.productType, 40);
   if (!sku || !productType || !Array.isArray(body.patches) || !body.patches.length) return fail('sku, productType and patches are required');
@@ -567,6 +579,7 @@ export default {
         case 'amzGetItem': return amzGetItem(env, url);
         case 'amzSetTitle': return amzSetTitle(env, body);
         case 'amzPatch': return amzPatch(env, body);
+        case 'amzPut': return amzPut(env, body);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
