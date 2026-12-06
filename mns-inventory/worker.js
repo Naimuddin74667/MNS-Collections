@@ -28,7 +28,7 @@ const COLOURS = { GLD: 'Gold', SLV: 'Silver', RGD: 'Rose Gold', RG: 'Rose Gold',
   OXD: 'Oxidised', GRN: 'Green', RED: 'Red', BLU: 'Blue', PNK: 'Pink', MRN: 'Maroon', MLT: 'Multi',
   LIM: 'Lime Green', LAV: 'Lavender', AQU: 'Aqua Blue', DGN: 'Dark Green' };
 // Fixed for every MNS product (imitation jewellery)
-const LISTING_DEFAULTS = { brand: 'MNS Collections', manufacturer: 'MNS Collections', country_of_origin: 'India',
+const LISTING_DEFAULTS = { brand: 'MNS Collections', manufacturer: 'MNS Collections', country_of_origin: 'Unknown',
   hsn: '7117', gst_rate: 3, amazon_tax_code: 'A_GEN_JEWELLERY' };
 
 // ---------- schema (auto-created on first request) ----------

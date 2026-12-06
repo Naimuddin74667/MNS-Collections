@@ -5,6 +5,8 @@ name = "mns-inventory"
 main = "worker.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
+# Keep variables set in the Cloudflare dashboard (e.g. SP_SELLER_ID) when GitHub Actions deploys
+keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
