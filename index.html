@@ -23,7 +23,8 @@ a{color:inherit}
 button{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--burgundy);outline-offset:3px;border-radius:6px}
 .wrap{max-width:1240px;margin:0 auto;padding:0 24px}
-h1,h2,h3{font-family:var(--serif);font-weight:600;color:var(--burgundy);line-height:1.1;margin:0}
+h1,h2,h3{font-family:var(--serif);font-weight:600;color:var(--burgundy);line-height:1.1;margin:0;font-variant-numeric:lining-nums}
+.band b,.hero-tag b,.pd .pr b,.occ b{font-variant-numeric:lining-nums}
 .eyebrow{font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);font-weight:500}
 .sec{padding:64px 0}
 .sec-h{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:28px;flex-wrap:wrap}
@@ -46,8 +47,9 @@ h1,h2,h3{font-family:var(--serif);font-weight:600;color:var(--burgundy);line-hei
 /* header */
 header{position:sticky;top:0;z-index:40;background:rgba(255,242,232,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:72px;gap:16px}
-.logo{justify-self:center;text-decoration:none;display:block;color:var(--burgundy)}
-.logo svg{height:56px;width:auto;display:block}
+.logo{justify-self:center;text-decoration:none;display:flex;flex-direction:column;align-items:center;color:var(--burgundy)}
+.logo svg{height:44px;width:auto;display:block}
+.logo span{font-size:10px;letter-spacing:.55em;padding-left:.55em;margin-top:3px;font-weight:500}
 .hd-l,.hd-r{display:flex;align-items:center;gap:6px}
 .hd-r{justify-content:flex-end}
 .ic{width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:none;border:0;cursor:pointer;color:var(--burgundy);text-decoration:none;position:relative}
@@ -67,7 +69,8 @@ nav.menu .soon{font-size:9px;letter-spacing:.1em;background:var(--blush);color:v
   .search.desk{display:none} .menu-btn{display:inline-flex}
   nav.menu{display:none} nav.menu.open{display:block}
   nav.menu ul{flex-direction:column;padding:8px 16px} nav.menu a{border-bottom:1px solid var(--line)}
-  .logo svg{height:46px}
+  .logo svg{height:36px}
+  .logo span{font-size:8.5px}
 }
 
 /* hero */
@@ -81,9 +84,11 @@ nav.menu .soon{font-size:9px;letter-spacing:.1em;background:var(--blush);color:v
 .hero-art{position:relative;justify-self:center;width:min(440px,100%);aspect-ratio:4/5}
 .arch{position:absolute;inset:0;border-radius:999px 999px 24px 24px;background:var(--blush-2);overflow:hidden;display:flex;align-items:center;justify-content:center}
 .arch img{width:100%;height:100%;object-fit:cover}
+.arch.prod{background:var(--white)}
+.arch.prod img{object-fit:contain;padding:14% 10% 12%}
 .arch-ring{position:absolute;inset:-14px;border-radius:999px 999px 34px 34px;border:1px solid rgba(245,184,197,.55)}
 .hero-tag{position:absolute;left:-26px;bottom:42px;background:var(--ivory);color:var(--burgundy);border-radius:16px;padding:12px 16px;box-shadow:0 18px 40px rgba(0,0,0,.25);font-size:13px;line-height:1.35}
-.hero-tag b{display:block;font-family:var(--serif);font-size:22px;font-weight:600}
+.hero-tag b{display:block;font-family:var(--sans);font-size:20px;font-weight:600}
 .spark{position:absolute;color:var(--blush)}
 .dots-nav{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:8px}
 .dots-nav button{width:8px;height:8px;border-radius:50%;border:0;background:rgba(245,184,197,.4);padding:0;cursor:pointer}
@@ -213,6 +218,7 @@ footer{background:var(--burgundy);color:var(--ivory);padding:56px 0 24px;font-si
 footer h4{font-family:var(--sans);font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--blush);margin:0 0 14px;font-weight:500}
 footer ul{list-style:none;padding:0;margin:0;line-height:2.1}
 footer a{color:var(--ivory);text-decoration:none} footer a:hover{color:var(--blush);text-decoration:underline}
+footer .logo{align-items:flex-start}
 footer .logo svg{height:150px}
 .soc{display:flex;gap:8px;margin-top:16px}
 .soc a{width:40px;height:40px;border-radius:50%;border:1px solid rgba(245,184,197,.4);display:flex;align-items:center;justify-content:center}
@@ -524,9 +530,9 @@ const BANNERS = [];
 const MENU_ORDER = ["earrings", "rings", "bracelets", "pendants", "necklace-sets", "accessories"];
 
 /* ===== brand logo (same artwork as the MNS Collections logo) ===== */
-function logoSvg(main, accent, tagline) {
+function logoSvg(main, accent, tagline, compact) {
   const h = tagline ? 232 : 196;
-  return `<svg viewBox="0 0 280 ${h}" role="img" aria-label="MNS Collections${tagline ? " – Style that makes you smile" : ""}">
+  return `<svg viewBox="${compact ? "0 8 280 152" : "0 0 280 " + h}" role="img" aria-label="MNS Collections${tagline ? " – Style that makes you smile" : ""}">
   <text x="12" y="92" textLength="256" lengthAdjust="spacing" font-family="Cormorant Garamond, Georgia, serif" font-weight="700" font-size="112" fill="${main}">MNS</text>
   <g transform="translate(12 100)">
     <path d="M2 4Q128 44 254 4" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linecap="round"/>
@@ -535,11 +541,11 @@ function logoSvg(main, accent, tagline) {
     <path d="M160 18L161.9 24.1L168 26L161.9 27.9L160 34L158.1 27.9L152 26L158.1 24.1Z" fill="${main}"/>
     <path d="M98 40L99 43L102 44L99 45L98 48L97 45L94 44L97 43Z" fill="${main}"/>
   </g>
-  <text x="12" y="184" textLength="256" lengthAdjust="spacing" font-family="Jost, Futura, sans-serif" font-weight="500" font-size="16" fill="${main}">COLLECTIONS</text>
+  ${compact ? "" : `<text x="12" y="184" textLength="256" lengthAdjust="spacing" font-family="Jost, Futura, sans-serif" font-weight="500" font-size="16" fill="${main}">COLLECTIONS</text>`}
   ${tagline ? `<text x="140" y="216" text-anchor="middle" font-family="Cormorant Garamond, Georgia, serif" font-style="italic" font-weight="500" font-size="23" fill="${main}">Style that makes you smile</text>` : ""}
 </svg>`;
 }
-document.getElementById("hdLogo").innerHTML = logoSvg("#590D20", "#F5B8C5", false);
+document.getElementById("hdLogo").innerHTML = logoSvg("#590D20", "#F5B8C5", false, true) + "<span>COLLECTIONS</span>";
 document.getElementById("ftLogo").innerHTML = logoSvg("#FFF2E8", "#F5B8C5", true);
 
 /* ===== helpers ===== */
@@ -621,6 +627,7 @@ function startHero(imgs) {
   const box = $("heroImg"), dots = document.querySelector(".dots-nav");
   if (!imgs.length) { box.innerHTML = `<span style="width:40%;color:var(--burgundy)">${GEM}</span>`; dots.hidden = true; return; }
   let i = 0;
+  box.classList.toggle("prod", !BANNERS.length);
   const show = () => { box.innerHTML = `<img src="${esc(imgs[i])}" alt="MNS Collections jewellery">`; dots.innerHTML = imgs.map((_, j) => `<button class="${j === i ? "on" : ""}" data-hero="${j}" aria-label="Banner ${j + 1}"></button>`).join(""); };
   dots.hidden = imgs.length < 2; dots.removeAttribute("aria-hidden"); show();
   clearInterval(heroT); if (imgs.length > 1) heroT = setInterval(() => { i = (i + 1) % imgs.length; show(); }, 5000);

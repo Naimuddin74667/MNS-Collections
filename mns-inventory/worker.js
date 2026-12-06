@@ -1095,6 +1095,11 @@ function familyNameOf(items) {
   if (list.length > 1 && common.length >= 2) return common.join(' ');
   return String(list[0].name).replace(/\s+combo$/i, '');
 }
+// Shop category names: fix common spellings and use plurals (Earing → Earrings)
+const CAT_FIX = { earing: 'Earrings', earings: 'Earrings', earring: 'Earrings', earrings: 'Earrings', ring: 'Rings', rings: 'Rings',
+  bracelet: 'Bracelets', bracelets: 'Bracelets', pendant: 'Pendants', pendants: 'Pendants', necklace: 'Necklaces', necklaces: 'Necklaces',
+  'necklace set': 'Necklace sets', 'necklace sets': 'Necklace sets', anklet: 'Anklets', anklets: 'Anklets', bangle: 'Bangles', bangles: 'Bangles' };
+const niceCat = c => { const k = String(c || '').trim().toLowerCase(); return CAT_FIX[k] || (k ? k.replace(/\b\w/g, m => m.toUpperCase()) : 'Jewellery'); };
 const slug = s => String(s || 'Jewellery').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'jewellery';
 
 async function shopCatalog(db, url, request, ctx) {
@@ -1136,7 +1141,7 @@ async function shopCatalog(db, url, request, ctx) {
     }).filter(Boolean);
     if (!variants.length) continue;
     const base = resolveListing({ ...(singles[0] || items[0]), sku: key, cost_price: 0 }, famRaw ? { ...famRaw, variants: {}, colour: '' } : null);
-    out.push({ id: key.toLowerCase(), sku: key, name: familyNameOf(items), category: items[0].category || 'Jewellery', cat: slug(items[0].category),
+    out.push({ id: key.toLowerCase(), sku: key, name: familyNameOf(items), category: niceCat(items[0].category), cat: slug(niceCat(items[0].category)),
       description: famRaw ? (base.amazon_description || base.description || '') : '', bullets: famRaw ? base.bullets : [],
       highlights: famRaw ? (base.highlights || '') : '', variants });
   }
