@@ -12,3 +12,7 @@ keep_vars = true
 binding = "DB"
 database_name = "mns_inventory"
 database_id = "__D1_ID__"
+
+# Phase 3: pull Amazon orders into stock every 15 minutes
+[triggers]
+crons = ["*/15 * * * *"]

@@ -83,6 +83,22 @@ async function ensureTables(db) {
       updated_by TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')),
       PRIMARY KEY (sku, slot))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_sync (
+      sku TEXT PRIMARY KEY,
+      qty INTEGER,
+      ok INTEGER NOT NULL,
+      message TEXT,
+      at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_orders (
+      item_id TEXT PRIMARY KEY,
+      order_id TEXT NOT NULL,
+      sku TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      movement_ids TEXT,
+      purchase_date TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`),
     db.prepare(`CREATE TABLE IF NOT EXISTS listings (
       parent TEXT PRIMARY KEY,
       data TEXT NOT NULL,
@@ -386,6 +402,7 @@ function resolveListing(p, raw) {
     amazon_description: t('amazon_description') || t('description'),
     flipkart_description: t('flipkart_description') || t('description'),
     search_keywords: t('search_keywords'),
+    highlights: f(v.highlights || d.highlights || '') || null,
     colour, stone: stone || null,
     status: LISTING_STATUSES.includes(d.status) ? d.status : 'draft',
     attributes: {},
@@ -579,7 +596,12 @@ async function amzBoard(env, db) {
       ours: { name: p.name, price: p.sell_price, mrp: p.mrp, stock: p.stock, asin: p.amazon_asin, active: true } });
   }
   rows.sort((a, b) => (a.state === 'notlisted') - (b.state === 'notlisted') || a.sku.localeCompare(b.sku));
-  return json({ ok: true, checkedAt: new Date().toISOString(), count: rows.length, rows });
+  const { results: syncs } = await db.prepare('SELECT * FROM amz_sync').all();
+  const syncOf = Object.fromEntries(syncs.map(x => [x.sku, x]));
+  rows.forEach(r => { r.sync = syncOf[r.sku] || null; });
+  const { results: unknown } = await db.prepare("SELECT order_id, sku, qty FROM amz_orders WHERE status = 'unknown_sku' ORDER BY created_at DESC LIMIT 20").all();
+  let orders = null; try { orders = JSON.parse(await kvGet(db, 'orders_last') || 'null'); } catch (e) {}
+  return json({ ok: true, checkedAt: new Date().toISOString(), count: rows.length, rows, orders, unknownOrderSkus: unknown });
 }
 
 // ---------- product photos (stored in D1, served publicly so Amazon can fetch them) ----------
@@ -673,9 +695,288 @@ async function amzPatch(env, body) {
   return amzPatchItem(env, sku, productType, body.patches, !!body.validate);
 }
 
+
+// ---------- Phase 3: price push, stock sync, order import, new listings ----------
+//   POST ?action=amzPushPrice  { sku, validate? }   → sends the saved selling price + MRP of this SKU to Amazon
+//   POST ?action=amzSyncStock  { sku? }             → sends stock of that SKU's family (or every product) to Amazon
+//   POST ?action=amzImportOrders                     → pulls new/changed Amazon orders into stock (also runs every 15 min)
+//   POST ?action=amzListFamily { base, template?, send? } → builds parent + combo + colours from the listing text,
+//        checks them with Amazon (send:false) or creates them (send:true). Fields not written in MNS Operations are
+//        copied from the template family (default ER-002, already live) and listed as "copied" for review.
+const SYNC_USER = 'amazon-sync';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clone = o => JSON.parse(JSON.stringify(o));
+async function kvGet(db, k) { const r = await db.prepare('SELECT v FROM kv WHERE k = ?').bind(k).first(); return r ? r.v : null; }
+async function kvSet(db, k, v) { await db.prepare('INSERT INTO kv (k, v) VALUES (?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').bind(k, v).run(); }
+
+async function amzItem(env, sku) {
+  const r = await spCall(env, 'GET', spItemPath(env, sku) + `?marketplaceIds=${SP_MARKETPLACE}&includedData=summaries,attributes,offers`);
+  return r;
+}
+const productTypeOf = item => ((item.summaries || [])[0] || {}).productType || 'EARRING';
+const isAmzParent = item => {
+  const pl = (item.attributes || {}).parentage_level;
+  return !!(pl && pl[0] && pl[0].value === 'parent');
+};
+
+// Patches for price and/or quantity, keeping the rest of Amazon's offer as it is
+function offerPatches(item, { price, mrp, qty }) {
+  const a = (item && item.attributes) || {};
+  const patches = [];
+  if (price != null) {
+    const cur = (a.purchasable_offer || []).find(o => !o.marketplace_id || o.marketplace_id === SP_MARKETPLACE);
+    const o = cur ? clone(cur) : {};
+    o.marketplace_id = SP_MARKETPLACE; o.currency = o.currency || 'INR';
+    o.our_price = [{ schedule: [{ value_with_tax: Number(price) }] }];
+    if (mrp) o.maximum_retail_price = [{ schedule: [{ value_with_tax: Number(mrp) }] }];
+    delete o.discounted_price; // an old sale price would override the new price
+    patches.push({ op: 'replace', path: '/attributes/purchasable_offer', value: [o] });
+    if (mrp && a.list_price) patches.push({ op: 'replace', path: '/attributes/list_price',
+      value: [{ marketplace_id: SP_MARKETPLACE, currency: 'INR', value: Number(mrp) }] });
+  }
+  if (qty != null) {
+    const fa = (a.fulfillment_availability || []).find(x => !x.fulfillment_channel_code || x.fulfillment_channel_code === 'DEFAULT') || {};
+    patches.push({ op: 'replace', path: '/attributes/fulfillment_availability',
+      value: [{ ...clone(fa), fulfillment_channel_code: 'DEFAULT', quantity: Math.max(0, Math.round(qty)) }] });
+  }
+  return patches;
+}
+
+async function amzPushPrice(env, db, body) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase();
+  const p = await db.prepare('SELECT sell_price, mrp FROM products WHERE sku = ?').bind(sku).first();
+  if (!p) return fail('SKU not found in MNS Operations');
+  if (!(p.sell_price > 0)) return fail('Set a selling price for ' + sku + ' first');
+  if (p.mrp && p.mrp < p.sell_price) return fail('MRP is lower than the selling price');
+  const it = await amzItem(env, sku);
+  if (it.status === 404) return fail(sku + ' is not on Amazon');
+  if (!it.ok) return fail('Amazon: ' + JSON.stringify(it.data.errors || it.data).slice(0, 300));
+  if (isAmzParent(it.data)) return fail(sku + ' is a parent — it has no price');
+  const r = await amzPatchItem(env, sku, productTypeOf(it.data), offerPatches(it.data, { price: p.sell_price, mrp: p.mrp }), !!body.validate);
+  const out = await r.json();
+  return json({ ...out, price: p.sell_price, mrp: p.mrp });
+}
+
+// Stock of every SKU in the families of the given SKUs (combo = lowest colour). null = all products
+async function familyRows(db, skus) {
+  const { results } = await db.prepare(`SELECT p.id, p.sku, p.active, COALESCE((SELECT SUM(delta) FROM movements WHERE product_id = p.id),0) AS stock
+    FROM products p ORDER BY p.sku`).all();
+  const rows = applyComboStock(results);
+  if (!skus) return rows;
+  const bases = new Set(skus.map(s => isComboSku(s) ? comboBase(s) : skuParts(s).parent));
+  return rows.filter(r => bases.has(isComboSku(r.sku) ? comboBase(r.sku) : skuParts(r.sku).parent));
+}
+
+async function syncFamilies(env, db, skus) {
+  if (spMissing(env).length) return [];
+  const out = [];
+  for (const r of await familyRows(db, skus)) {
+    const sku = r.sku.toUpperCase(), qty = r.active ? Math.max(0, r.stock) : 0;
+    let ok = 0, message = '';
+    try {
+      const it = await amzItem(env, sku);
+      if (it.status === 404) { await db.prepare('DELETE FROM amz_sync WHERE sku = ?').bind(sku).run(); continue; }
+      if (!it.ok) throw new Error(JSON.stringify(it.data.errors || it.data).slice(0, 200));
+      if (isAmzParent(it.data)) continue;
+      const res = await (await amzPatchItem(env, sku, productTypeOf(it.data), offerPatches(it.data, { qty }), false)).json();
+      ok = res.ok ? 1 : 0;
+      message = res.ok ? '' : (res.issues || []).map(i => i.message || i.code).join('; ').slice(0, 300) || res.status;
+    } catch (e) { message = String(e.message || e).slice(0, 300); }
+    await db.prepare(`INSERT INTO amz_sync (sku, qty, ok, message) VALUES (?,?,?,?)
+      ON CONFLICT(sku) DO UPDATE SET qty=excluded.qty, ok=excluded.ok, message=excluded.message, at=datetime('now')`).bind(sku, qty, ok, message).run();
+    out.push({ sku, qty, ok: !!ok, message });
+  }
+  return out;
+}
+
+// ---- Amazon orders → stock out (no buyer details are read) ----
+const ORDER_LIVE = ['Pending', 'Unshipped', 'PartiallyShipped', 'Shipped', 'InvoiceUnconfirmed', 'Unfulfillable'];
+async function insertOut(db, productId, qty, unitPrice, note, date) {
+  const r = await db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
+    VALUES (?, 'out', ?, 'Amazon', ?, ?, ?, ?) RETURNING id`).bind(productId, -qty, unitPrice, note, date, SYNC_USER).first();
+  return r.id;
+}
+
+async function amzImportOrders(env, db) {
+  if (spMissing(env).length) return { error: 'Amazon keys are not set' };
+  const startedAt = new Date(Date.now() - 3 * 60000); // Amazon wants the window to end ≥2 min ago
+  const cursor = await kvGet(db, 'orders_cursor');
+  // First run starts now: earlier Amazon sales must already be in the Stock log
+  const after = cursor ? new Date(new Date(cursor).getTime() - 10 * 60000) : new Date(startedAt.getTime() - 60000);
+  const orders = [];
+  let next = '', guard = 0;
+  do {
+    const q = next ? `NextToken=${encodeURIComponent(next)}&MarketplaceIds=${SP_MARKETPLACE}`
+      : `MarketplaceIds=${SP_MARKETPLACE}&LastUpdatedAfter=${encodeURIComponent(after.toISOString())}`;
+    const r = await spCall(env, 'GET', '/orders/v0/orders?' + q);
+    if (!r.ok) throw new Error('Amazon orders: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300));
+    orders.push(...((r.data.payload || {}).Orders || []));
+    next = (r.data.payload || {}).NextToken || '';
+    if (next) await sleep(1100);
+  } while (next && ++guard < 10);
+
+  const touched = new Set();
+  let imported = 0, canceled = 0, unknown = 0, calls = 0;
+  for (const o of orders) {
+    if (o.FulfillmentChannel === 'AFN') continue;
+    const id = o.AmazonOrderId;
+    const { results: have } = await db.prepare('SELECT * FROM amz_orders WHERE order_id = ?').bind(id).all();
+    if (o.OrderStatus === 'Canceled') {
+      for (const h of have.filter(h => h.status === 'imported')) {
+        const ids = JSON.parse(h.movement_ids || '[]');
+        if (ids.length) await db.prepare(`DELETE FROM movements WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).run();
+        await db.prepare("UPDATE amz_orders SET status = 'canceled' WHERE item_id = ?").bind(h.item_id).run();
+        touched.add(h.sku); canceled++;
+      }
+      continue;
+    }
+    if (!ORDER_LIVE.includes(o.OrderStatus)) continue;
+    if (calls++ >= 20) await sleep(2100); // order items: 0.5 calls/sec after a burst of 30
+    const ir = await spCall(env, 'GET', `/orders/v0/orders/${encodeURIComponent(id)}/orderItems`);
+    if (!ir.ok) continue; // retried on the next run (window overlaps)
+    const date = String(o.PurchaseDate || '').slice(0, 10) || today();
+    for (const it of ((ir.data.payload || {}).OrderItems || [])) {
+      if (have.some(h => h.item_id === it.OrderItemId)) continue;
+      const sku = String(it.SellerSKU || '').toUpperCase(), qty = Number(it.QuantityOrdered) || 0;
+      if (!qty) continue;
+      const p = await db.prepare('SELECT id, sku FROM products WHERE sku = ?').bind(sku).first();
+      const ids = [];
+      const lineTotal = Number((it.ItemPrice || {}).Amount) || 0;
+      const note = 'Amazon order ' + id;
+      if (p && isComboSku(p.sku)) {
+        const parts = await comboParts(db, p.sku);
+        const each = parts.length ? Math.round(lineTotal / qty / parts.length * 100) / 100 : 0;
+        for (const part of parts) ids.push(await insertOut(db, part.id, qty, each, note + ' (' + p.sku + ')', date));
+      } else if (p) {
+        ids.push(await insertOut(db, p.id, qty, Math.round(lineTotal / qty * 100) / 100, note, date));
+      }
+      const status = p && ids.length ? 'imported' : 'unknown_sku';
+      await db.prepare(`INSERT INTO amz_orders (item_id, order_id, sku, qty, status, movement_ids, purchase_date) VALUES (?,?,?,?,?,?,?)`)
+        .bind(it.OrderItemId, id, sku, qty, status, JSON.stringify(ids), date).run();
+      if (status === 'imported') { imported++; touched.add(sku); } else unknown++;
+    }
+  }
+  const synced = touched.size ? await syncFamilies(env, db, [...touched]) : [];
+  await kvSet(db, 'orders_cursor', startedAt.toISOString());
+  const result = { at: new Date().toISOString(), checked: orders.length, imported, canceled, unknown, syncErrors: synced.filter(x => !x.ok).length };
+  await kvSet(db, 'orders_last', JSON.stringify(result));
+  return result;
+}
+
+// ---- new listing family from MNS Operations text + a live template family ----
+const TEXT = v => [{ value: v, language_tag: 'en_IN', marketplace_id: SP_MARKETPLACE }];
+const OWN_KEYS = ['item_name', 'bullet_point', 'product_description', 'generic_keyword', 'title_differentiation', 'color',
+  'part_number', 'model_number', 'model_name', 'child_parent_sku_relationship', 'purchasable_offer', 'fulfillment_availability',
+  'list_price', 'parentage_level', 'skip_offer', 'variation_theme'];
+const DROP_KEYS = /^(main_product_image_locator|other_product_image_locator_\d+|swatch_product_image_locator|merchant_suggested_asin|externally_assigned_product_identifier)$/;
+
+function buildAttrs(tpl, d, tplBase, base) {
+  const a = clone(tpl.attributes || {});
+  for (const k of Object.keys(a)) if (DROP_KEYS.test(k)) delete a[k];
+  a.item_name = TEXT(d.title);
+  if (d.bullets && d.bullets.length) a.bullet_point = d.bullets.map(b => TEXT(b)[0]); else delete a.bullet_point;
+  if (d.description) a.product_description = TEXT(d.description); else delete a.product_description;
+  if (d.keywords) a.generic_keyword = TEXT(d.keywords); else delete a.generic_keyword;
+  if (d.highlights) a.title_differentiation = TEXT(d.highlights); else delete a.title_differentiation;
+  if (d.colour && !d.parent) a.color = [{ value: d.colour, language_tag: 'en_IN', marketplace_id: SP_MARKETPLACE }]; else if (d.parent) delete a.color;
+  for (const k of ['part_number', 'model_number']) if (a[k]) a[k] = [{ value: d.sku, marketplace_id: SP_MARKETPLACE }];
+  if (a.model_name) a.model_name = TEXT(d.sku);
+  if (a.child_parent_sku_relationship) a.child_parent_sku_relationship = a.child_parent_sku_relationship.map(x => ({ ...x,
+    parent_sku: String(x.parent_sku || '').toUpperCase() === tplBase ? base : x.parent_sku }));
+  if (!d.parent) Object.assign(a, Object.fromEntries(offerPatches(tpl, { price: d.price, mrp: d.mrp, qty: d.qty }).map(p => [p.path.split('/').pop(), p.value])));
+  const copied = Object.keys(a).filter(k => !OWN_KEYS.includes(k)).sort()
+    .map(k => ({ name: k, value: JSON.stringify(Array.isArray(a[k]) ? a[k].map(x => x && x.value !== undefined ? x.value : x) : a[k]).slice(0, 160) }));
+  return { attributes: a, copied };
+}
+
+function draftProblems(d) {
+  const out = [];
+  if (!d.title) out.push('Title is empty');
+  if (d.title && d.title.length > 75) out.push(`Title is ${d.title.length} characters (max 75)`);
+  if (d.highlights && d.highlights.length > 125) out.push(`Item highlights are ${d.highlights.length} characters (max 125)`);
+  const all = [d.title, d.highlights, d.description, ...(d.bullets || [])].join(' ');
+  if (/party\s*wear/i.test(all)) out.push('"Party Wear" is blocked by Amazon — write "Parties"');
+  if (!d.parent && !(d.price > 0)) out.push('No selling price');
+  if (!d.parent && d.mrp && d.mrp < d.price) out.push('MRP is lower than the price');
+  return out;
+}
+
+async function amzListFamily(env, db, body, user) {
+  const base = String(text(body.base, 40) || '').toUpperCase().replace(/-COMBO$/, '');
+  const tplBase = String(text(body.template, 40) || 'ER-002').toUpperCase();
+  if (!base) return fail('base is required (e.g. ER-003)');
+  if (base === tplBase) return fail('Pick a different template family');
+  const famRaw = await loadListingRaw(db, base);
+  if (!famRaw) return fail(`Write the listing for ${base} first (Products → ${base} → Listing…)`);
+  const comboRaw = await loadListingRaw(db, base + '-COMBO');
+  const rows = (await familyRows(db, [base])).filter(r => r.active);
+  const { results: prods } = await db.prepare('SELECT * FROM products WHERE sku = ? OR sku LIKE ?').bind(base + '-COMBO', base + '-%').all();
+  const pOf = Object.fromEntries(prods.map(p => [p.sku.toUpperCase(), p]));
+  const singles = rows.filter(r => !isComboSku(r.sku) && skuParts(r.sku).parent === base);
+  const combo = rows.find(r => r.sku.toUpperCase() === base + '-COMBO');
+  if (!singles.length) return fail('No active colour SKUs for ' + base);
+
+  // Templates: Amazon's own copy of the live family
+  const { results: tplProds } = await db.prepare('SELECT sku FROM products WHERE sku LIKE ? ORDER BY sku').bind(tplBase + '-%').all();
+  const tplSingleSku = (tplProds.find(p => !isComboSku(p.sku) && skuParts(p.sku).parent === tplBase) || {}).sku;
+  const [tParent, tCombo, tSingle] = await Promise.all([tplBase, tplBase + '-COMBO', tplSingleSku || tplBase + '-GLD'].map(s => amzItem(env, s)));
+  if (!tParent.ok || !tSingle.ok) return fail(`Template ${tplBase} could not be read from Amazon (parent ${tParent.status}, colour ${tSingle.status})`);
+  const productType = productTypeOf(tSingle.data);
+
+  const partColours = singles.map(r => skuParts(r.sku).colour).join(' & ');
+  const draft = (sku, raw, role, extra = {}) => {
+    const p = pOf[sku] || { sku, name: '', cost_price: 0, sell_price: 0, mrp: 0, active: 1 };
+    const L = resolveListing({ ...p, stock: 0 }, raw);
+    return { sku, role, parent: role === 'parent', title: L.amazon_title, bullets: L.bullets, description: L.amazon_description,
+      keywords: L.search_keywords, highlights: L.highlights, colour: L.colour, price: p.sell_price, mrp: p.mrp, qty: 0, ...extra };
+  };
+  const drafts = [draft(base, { ...famRaw, variants: {}, colour: '' }, 'parent')];
+  if (combo) {
+    const raw = clone(comboRaw || famRaw);
+    raw.variants = { ...(raw.variants || {}), [combo.sku.toUpperCase()]: { ...((raw.variants || {})[combo.sku.toUpperCase()] || {}), colour: (comboRaw && comboRaw.colour) || partColours } };
+    drafts.push(draft(combo.sku.toUpperCase(), raw, 'combo', { qty: Math.max(0, combo.stock) }));
+  }
+  singles.forEach(r => drafts.push(draft(r.sku.toUpperCase(), famRaw, 'colour', { qty: Math.max(0, r.stock) })));
+
+  const tplFor = role => role === 'parent' ? tParent.data : role === 'combo' && tCombo.ok ? tCombo.data : tSingle.data;
+  for (const d of drafts) Object.assign(d, buildAttrs(tplFor(d.role), d, tplBase, base), { problems: draftProblems(d) });
+
+  const send = body.send === true;
+  if (send) {
+    if (drafts.some(d => d.problems.length)) return fail('Fix the problems shown first');
+    const exist = (await Promise.all(drafts.map(d => amzItem(env, d.sku)))).map((r, i) => r.ok ? drafts[i].sku : null).filter(Boolean);
+    if (exist.length) return fail('Already on Amazon: ' + exist.join(', ') + '. Nothing was sent.');
+  }
+  for (const d of drafts) {
+    const q = `?marketplaceIds=${SP_MARKETPLACE}` + (send ? '' : '&mode=VALIDATION_PREVIEW');
+    const r = await spCall(env, 'PUT', spItemPath(env, d.sku) + q, { productType, requirements: 'LISTING', attributes: d.attributes });
+    d.status = r.data.status || ('HTTP ' + r.status);
+    d.issues = (r.data.issues || r.data.errors || []).map(i => ({ code: i.code, severity: i.severity || 'ERROR', message: i.message,
+      help: ISSUE_HELP[i.code] || '' }));
+    if (send && d.status === 'INVALID') { d.stopped = true; break; }
+    if (send && d.role === 'parent') await sleep(1500);
+  }
+  if (send && drafts.every(d => d.status === 'ACCEPTED')) {
+    for (const key of [base, base + '-COMBO']) {
+      const raw = await loadListingRaw(db, key);
+      if (raw) { raw.status = 'pushed'; await db.prepare("UPDATE listings SET data = ?, updated_by = ?, updated_at = datetime('now') WHERE parent = ?")
+        .bind(JSON.stringify(raw), user.username, key).run(); }
+    }
+  }
+  return json({ ok: true, sent: send, base, template: tplBase, productType,
+    drafts: drafts.map(({ attributes, ...d }) => send ? d : { ...d, attributes }) });
+}
+
 // ---------- router ----------
 export default {
-  async fetch(request, env) {
+  async scheduled(event, env, ctx) {
+    await ensureTables(env.DB);
+    if (spMissing(env).length) return;
+    ctx.waitUntil(amzImportOrders(env, env.DB).catch(e => kvSet(env.DB, 'orders_last',
+      JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) }))));
+  },
+
+  async fetch(request, env, ctx) {
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(request.url);
     const action = url.searchParams.get('action') || '';
@@ -704,8 +1005,18 @@ export default {
         case 'saveProduct': return saveProduct(db, body);
         case 'deleteProduct': return deleteProduct(db, body);
         case 'listMovements': return listMovements(db, url);
-        case 'addMovement': return addMovement(db, body, user);
-        case 'deleteMovement': return deleteMovement(db, body);
+        case 'addMovement': {
+          const res = await addMovement(db, body, user);
+          if (res.status === 200) { const p = await db.prepare('SELECT sku FROM products WHERE id = ?').bind(body.product_id).first();
+            if (p) ctx.waitUntil(syncFamilies(env, db, [p.sku]).catch(() => {})); }
+          return res;
+        }
+        case 'deleteMovement': {
+          const m = await db.prepare('SELECT p.sku FROM movements m JOIN products p ON p.id = m.product_id WHERE m.id = ?').bind(body.id).first();
+          const res = await deleteMovement(db, body);
+          if (res.status === 200 && m) ctx.waitUntil(syncFamilies(env, db, [m.sku]).catch(() => {}));
+          return res;
+        }
         case 'changePassword': return changePassword(db, body, user);
         case 'getListing': return getListing(db, url);
         case 'saveListing': return saveListing(db, body, user);
@@ -729,6 +1040,10 @@ export default {
         case 'amzSchema': return amzSchema(env, url);
         case 'amzBoard': return amzBoard(env, db);
         case 'amzPushImages': return amzPushImages(env, db, body, url);
+        case 'amzPushPrice': return amzPushPrice(env, db, body);
+        case 'amzSyncStock': return json({ ok: true, results: await syncFamilies(env, db, body.sku ? [body.sku] : null) });
+        case 'amzImportOrders': return json({ ok: true, ...(await amzImportOrders(env, db)) });
+        case 'amzListFamily': return amzListFamily(env, db, body, user);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {

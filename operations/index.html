@@ -96,6 +96,13 @@ tr:last-child td{border-bottom:none}
 .az-iss{font-size:12px;margin-top:4px;color:var(--warn)}
 .az-iss.ERROR{color:var(--bad)}
 .az-diff{color:var(--warn);font-weight:600}
+.az-btn{padding:2px 8px;font-size:12px;margin:2px 2px 0 0}
+.az-info{font-size:13px;margin:-4px 0 12px}
+.lf-card{border:1px solid var(--line, var(--surface2));border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px}
+.lf-card h4{margin:0 0 4px;font-size:14px}
+.lf-card .ok{color:var(--ok)} .lf-card .bad{color:var(--bad)}
+.lf-card details{margin-top:6px} .lf-card summary{cursor:pointer;color:var(--muted)}
+.lf-copied{font-family:monospace;font-size:12px;white-space:pre-wrap;word-break:break-all}
 .ph-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
 .ph-slot{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);text-align:center;font-size:12px}
 .ph-slot .ph-box{aspect-ratio:1;background:#fff;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-bottom:6px;color:#999}
@@ -297,9 +304,12 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
           <option value="notlisted">Not on Amazon</option>
         </select>
         <span class="muted grow" id="azChecked">Not checked yet</span>
+        <button class="btn" id="azOrders" title="Pull new Amazon orders into the Stock log (also runs every 15 minutes)">Import Amazon orders</button>
+        <button class="btn" id="azSyncAll" title="Send MNS Operations stock to Amazon for every product">Sync all stock</button>
         <button class="btn primary" id="azRefresh">Refresh from Amazon</button>
       </div>
       <div class="az-sum" id="azSum"></div>
+      <div class="az-info muted" id="azInfo"></div>
       <div class="panel"><div id="azTable"><p class="muted">Click <b>Refresh from Amazon</b> to load your listings.</p></div></div>
     </div>
 
@@ -337,7 +347,8 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
               <div><span>Min for target</span><b id="prMt">₹—</b></div>
               <div><span>Suggested MRP</span><b id="prMrp">₹—</b></div>
             </div>
-            <div class="pr-apply hidden" id="prApplyWrap"><button class="btn" id="prApply" type="button"></button></div>
+            <div class="pr-apply hidden" id="prApplyWrap"><button class="btn" id="prApply" type="button"></button>
+              <button class="btn" id="prPush" type="button" title="Sends the saved selling price and MRP to Amazon">Push saved price to Amazon</button></div>
           </div>
 
           <div class="panel" style="margin-top:16px">
@@ -463,6 +474,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
         <label>Flipkart description <span class="lm-cnt" data-for="lmFkDesc" data-max="2000"></span></label><textarea id="lmFkDesc" rows="4"></textarea>
       </details>
       <label>Search keywords (Amazon back-end, space separated) <span class="lm-cnt" data-for="lmKeys" data-max="250"></span></label><input id="lmKeys">
+      <label>Item highlights (Amazon, max 125 — write "Parties", never "Party Wear") <span class="lm-cnt" data-for="lmHigh" data-max="125"></span></label><input id="lmHigh">
     </div>
 
     <div class="lm-sec">
@@ -501,6 +513,24 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       <button type="button" class="btn" id="phAddMany">Add several…</button>
       <button type="button" class="btn" data-close>Close</button>
       <button type="button" class="btn primary" id="phSend">Send photos to Amazon</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg hidden" id="listFamModal">
+  <div class="modal wide">
+    <h2>List on Amazon · <span id="lfBase"></span></h2>
+    <p class="muted" style="margin:0">Creates the parent, combo and colour listings from this product's <b>Listing…</b> text and saved prices.
+      Fields you don't write in MNS Operations (material, metal, closure…) are copied from a live family — check them under <b>Copied from template</b>.</p>
+    <div class="row" style="margin-top:10px;align-items:end">
+      <div><label>Copy other fields from</label><input id="lfTpl" value="ER-002"></div>
+      <div><button type="button" class="btn" id="lfCheck">Check with Amazon</button></div>
+    </div>
+    <div id="lfOut"></div>
+    <div class="ph-msg muted" id="lfMsg"></div>
+    <div class="foot">
+      <button type="button" class="btn" data-close>Close</button>
+      <button type="button" class="btn primary" id="lfSend" disabled>Send to Amazon</button>
     </div>
   </div>
 </div>
@@ -755,6 +785,12 @@ function renderAmazonBoard() {
   $('azChecked').textContent = 'Checked ' + new Date(azData.checkedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
   $('azSum').innerHTML = [['Live', count('live')], ['Needs action', todo], ['Not on Amazon', count('notlisted')]]
     .map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join('');
+  azListed = new Set();
+  const o = azData.orders;
+  $('azInfo').innerHTML = (o ? (o.error ? `<span style="color:var(--bad)">Last order check failed: ${esc(o.error)}</span>`
+      : `Amazon orders checked ${new Date(o.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })} · ${o.imported} imported, ${o.canceled} cancelled`)
+      : 'Amazon orders not checked yet — runs every 15 minutes.') +
+    ((azData.unknownOrderSkus || []).length ? `<div style="color:var(--bad)">Amazon orders with a SKU not in MNS Operations (not counted in stock): ${azData.unknownOrderSkus.map(u => esc(u.sku) + ' ×' + u.qty).join(', ')}</div>` : '');
   const f = $('azFilter').value;
   const list = rows.filter(r => !f || (f === 'todo' ? AZ_TODO.includes(r.state) : r.state === f) || (f && r.state === 'parent' && rows.some(x => x.sku.startsWith(r.sku + '-') && (f === 'todo' ? AZ_TODO.includes(x.state) : x.state === f))));
   if (!list.length) { $('azTable').innerHTML = '<p class="muted">Nothing here.</p>'; return; }
@@ -774,11 +810,96 @@ function renderAmazonBoard() {
         <td><span class="st ${r.state}">${AZ_LABEL[r.state] || r.state}</span></td>
         <td>${r.state === 'parent' ? '' : `${money(r.amazon.price)} · <span class="${pDiff ? 'az-diff' : ''}">${money(o.price)}</span>`}</td>
         <td>${r.state === 'parent' ? '' : `${r.amazon.qty ?? '—'} · <span class="${qDiff ? 'az-diff' : ''}">${o.stock ?? '—'}</span>`}</td>
-        <td>${esc(r.next)}${r.state !== 'parent' ? ` <button class="btn" style="padding:2px 8px;font-size:12px" data-photos="${esc(r.sku)}">Photos</button>` : ''}${iss}${pDiff || qDiff ? '<div class="az-iss">Amazon and MNS Operations differ' + (pDiff ? ' on price' : '') + (qDiff ? (pDiff ? ' and' : ' on') + ' stock' : '') + '.</div>' : ''}</td>
+        <td>${esc(r.next)}${r.state === 'notlisted' ? azListBtn(r) : r.state !== 'parent' ? ` <button class="btn az-btn" data-photos="${esc(r.sku)}">Photos</button>` : ''}${pDiff ? `<button class="btn az-btn" data-price="${esc(r.sku)}">Push price</button>` : ''}${qDiff ? `<button class="btn az-btn" data-sync="${esc(r.sku)}">Sync stock</button>` : ''}${iss}${pDiff || qDiff ? '<div class="az-iss">Amazon and MNS Operations differ' + (pDiff ? ' on price' : '') + (qDiff ? (pDiff ? ' and' : ' on') + ' stock' : '') + '.</div>' : ''}${r.sync && !r.sync.ok ? `<div class="az-iss ERROR">Stock sync failed: ${esc(r.sync.message)}</div>` : ''}</td>
       </tr>`;
     }).join('')}
   </table>`;
 }
+
+let azListed = new Set();
+const azFamily = sku => skuParts(sku).group;
+function azListBtn(r) {
+  const fam = azFamily(r.sku);
+  if (azListed.has(fam)) return '';
+  azListed.add(fam);
+  return ` <button class="btn az-btn" data-list="${esc(fam)}">List ${esc(fam)} on Amazon</button>`;
+}
+async function azAction(btn, label, fn) {
+  const old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { await fn(); } catch (e) { toast(e.message, true); } finally { btn.disabled = false; btn.textContent = old; }
+}
+async function pushPrice(sku) {
+  const v = await api('amzPushPrice', { sku, validate: true });
+  if (v.status !== 'VALID') throw new Error(sku + ': Amazon did not accept the price — ' + (v.issues || []).map(i => i.message || i.code).join('; '));
+  const r = await api('amzPushPrice', { sku });
+  if (r.status !== 'ACCEPTED') throw new Error(sku + ': Amazon replied ' + r.status);
+  return r;
+}
+$('azTable').addEventListener('click', e => {
+  const b = e.target.closest('[data-price],[data-sync],[data-list]'); if (!b) return;
+  if (b.dataset.price) azAction(b, 'Sending…', async () => { const r = await pushPrice(b.dataset.price);
+    toast(`${b.dataset.price}: ₹${r.price} / MRP ₹${r.mrp} sent. Amazon shows it within 15 minutes.`); });
+  if (b.dataset.sync) azAction(b, 'Sending…', async () => { const r = await api('amzSyncStock', { sku: b.dataset.sync });
+    const bad = r.results.filter(x => !x.ok); if (bad.length) throw new Error(bad.map(x => x.sku + ': ' + x.message).join('\n'));
+    toast('Stock sent: ' + r.results.map(x => x.sku + ' ' + x.qty).join(', ')); });
+  if (b.dataset.list) openListFamily(b.dataset.list);
+});
+$('azSyncAll').addEventListener('click', e => azAction(e.target, 'Sending…', async () => {
+  const r = await api('amzSyncStock', {});
+  const bad = r.results.filter(x => !x.ok);
+  if (bad.length) throw new Error('Failed: ' + bad.map(x => x.sku + ': ' + x.message).join('\n'));
+  toast(`Stock sent for ${r.results.length} SKU(s).`); loadAmazonBoard();
+}));
+$('azOrders').addEventListener('click', e => azAction(e.target, 'Checking…', async () => {
+  const r = await api('amzImportOrders', {});
+  if (r.error) throw new Error(r.error);
+  toast(`Amazon orders: ${r.imported} imported, ${r.canceled} cancelled${r.unknown ? ', ' + r.unknown + ' with unknown SKU' : ''}.`);
+  await refreshAll(); loadAmazonBoard();
+}));
+
+// ---------- list a new family on Amazon ----------
+let lfBase = '', lfReady = false;
+function openListFamily(base) {
+  lfBase = base; lfReady = false;
+  $('lfBase').textContent = base; $('lfOut').innerHTML = ''; $('lfMsg').textContent = ''; $('lfSend').disabled = true;
+  $('listFamModal').classList.remove('hidden');
+}
+function lfRender(r) {
+  const role = { parent: 'Parent (groups the family)', combo: 'Combo', colour: 'Colour' };
+  $('lfOut').innerHTML = r.drafts.map(d => {
+    const errs = (d.issues || []).filter(i => i.severity === 'ERROR');
+    const stat = d.problems.length ? `<span class="bad">Fix first</span>` : d.status === 'VALID' || d.status === 'ACCEPTED' ? `<span class="ok">${esc(d.status)} ✓</span>` : `<span class="bad">${esc(d.status || '')}</span>`;
+    return `<div class="lf-card"><h4>${esc(d.sku)} · ${role[d.role]} · ${stat}</h4>
+      <div><b>Title</b> (${(d.title || '').length}/75): ${esc(d.title)}</div>
+      ${d.parent ? '' : `<div><b>Colour</b>: ${esc(d.colour || '—')} · <b>Price</b> ₹${d.price} / MRP ₹${d.mrp} · <b>Qty</b> ${d.qty}</div>
+      <div><b>Highlights</b>: ${esc(d.highlights || '—')}</div>`}
+      ${d.problems.map(x => `<div class="az-iss ERROR">${esc(x)}</div>`).join('')}
+      ${(d.issues || []).map(i => `<div class="az-iss ${esc(i.severity)}">${esc(i.code || '')} · ${esc(i.help || i.message)}</div>`).join('')}
+      ${d.copied ? `<details><summary>Copied from template (${d.copied.length})</summary><div class="lf-copied">${d.copied.map(c => esc(c.name + ': ' + c.value)).join('\n')}</div></details>` : ''}
+      ${errs.length && !d.parent && errs.every(i => /parent/i.test(i.message || '')) ? '<div class="muted">This only says the parent does not exist yet — it is created first when you send.</div>' : ''}
+    </div>`;
+  }).join('');
+}
+const lfBlocking = d => d.problems.length || (d.issues || []).some(i => i.severity === 'ERROR' && !(!d.parent && /parent/i.test(i.message || '')));
+$('lfCheck').addEventListener('click', e => azAction(e.target, 'Checking…', async () => {
+  $('lfMsg').textContent = 'Building the listings and checking each one with Amazon…'; $('lfSend').disabled = true;
+  const r = await api('amzListFamily', { base: lfBase, template: $('lfTpl').value.trim() });
+  lfRender(r);
+  lfReady = !r.drafts.some(lfBlocking);
+  $('lfSend').disabled = !lfReady;
+  $('lfMsg').textContent = lfReady ? `All ${r.drafts.length} listings pass. Check the text and the copied fields, then Send.` : 'Fix the problems shown (Products → Listing… or prices), then Check again.';
+}));
+$('lfSend').addEventListener('click', e => {
+  if (!lfReady || !confirm(`Create ${lfBase} on Amazon (parent, combo and colours)?`)) return;
+  azAction(e.target, 'Sending…', async () => {
+    const r = await api('amzListFamily', { base: lfBase, template: $('lfTpl').value.trim(), send: true });
+    lfRender(r); $('lfSend').disabled = true; lfReady = false;
+    const ok = r.drafts.every(d => d.status === 'ACCEPTED');
+    $('lfMsg').textContent = ok ? `Sent ✓ Amazon creates the listings in 15 minutes to a few hours. Next: Refresh, then upload Photos for the combo and each colour.`
+      : 'Amazon stopped at a listing — see the red message. Nothing after it was sent.';
+    loadAmazonBoard();
+  });
+});
 
 $('azRefresh').addEventListener('click', loadAmazonBoard);
 $('azFilter').addEventListener('change', renderAmazonBoard);
@@ -1121,7 +1242,7 @@ function lmCollect() {
     title: $('lmTitle').value.trim(), amazon_title: $('lmAmzTitle').value.trim(), flipkart_title: $('lmFkTitle').value.trim(),
     bullets: [1, 2, 3, 4, 5].map(i => $('lmB' + i).value.trim()).filter(Boolean),
     description: $('lmDesc').value.trim(), amazon_description: $('lmAmzDesc').value.trim(), flipkart_description: $('lmFkDesc').value.trim(),
-    search_keywords: $('lmKeys').value.trim(), status: $('lmStatus').value, variants: {},
+    search_keywords: $('lmKeys').value.trim(), highlights: $('lmHigh').value.trim(), status: $('lmStatus').value, variants: {},
   };
   document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => { if (i.value.trim()) d[i.dataset.attr] = i.value.trim(); });
   document.querySelectorAll('#lmVars [data-vsku]').forEach(i => {
@@ -1143,6 +1264,7 @@ function lmResolve(d, sku) {
   return [
     `SKU: ${sku}   Colour: ${colour || '—'}   Stone: ${stone || '—'}   Status: ${d.status || 'draft'}`,
     `Amazon title: ${f(v.title || d.amazon_title || d.title || p.name)}`,
+    `Item highlights: ${f(d.highlights) || '—'}`,
     `Flipkart title: ${f(v.title || d.flipkart_title || d.title || p.name)}`,
     '', 'Bullets:', ...(d.bullets || []).map(b => '• ' + f(b)),
     '', 'Description:', f(d.amazon_description || d.description) || '—',
@@ -1171,7 +1293,7 @@ async function openListing() {
     $('lmAmzTitle').value = d.amazon_title || ''; $('lmFkTitle').value = d.flipkart_title || '';
     [1, 2, 3, 4, 5].forEach(i => $('lmB' + i).value = (d.bullets || [])[i - 1] || '');
     $('lmDesc').value = d.description || ''; $('lmAmzDesc').value = d.amazon_description || ''; $('lmFkDesc').value = d.flipkart_description || '';
-    $('lmKeys').value = d.search_keywords || '';
+    $('lmKeys').value = d.search_keywords || ''; $('lmHigh').value = d.highlights || '';
     $('lmStatus').value = ['draft', 'confirmed', 'pushed'].includes(d.status) ? d.status : 'draft';
     document.querySelectorAll('#lmAttrs [data-attr]').forEach(i => i.value = d[i.dataset.attr] || '');
     $('lmVars').innerHTML = lmSkus.map(s => {
@@ -1437,6 +1559,16 @@ $('prApply').addEventListener('click', async () => {
     await refreshAll();
   } catch (err) { toast(err.message, true); }
   finally { $('prApply').disabled = false; }
+});
+
+$('prPush').addEventListener('click', e => {
+  const sel = prSelectedList(); if (!sel.length) return;
+  if (!confirm(`Send the saved price and MRP of ${sel.map(x => x.sku).join(', ')} to Amazon?`)) return;
+  azAction(e.target, 'Sending…', async () => {
+    const done = [];
+    for (const p of sel) { const r = await pushPrice(p.sku); done.push(`${p.sku} ₹${r.price}/₹${r.mrp}`); }
+    toast('Sent to Amazon: ' + done.join(', '));
+  });
 });
 
 // "Calculate" link in the product form opens Pricing for that product
