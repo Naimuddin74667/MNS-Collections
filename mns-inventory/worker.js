@@ -261,11 +261,14 @@ async function login(db, body) {
 }
 
 // ---------- authenticated actions ----------
-async function listProducts(db) {
+async function listProducts(db, url) {
   const { results } = await db.prepare(`
-    SELECT p.*, COALESCE(SUM(m.delta),0) AS stock, c.name AS colour_name, c.hex AS colour_hex, c.auto AS colour_auto
+    SELECT p.*, COALESCE(SUM(m.delta),0) AS stock, c.name AS colour_name, c.hex AS colour_hex, c.auto AS colour_auto,
+      (SELECT updated_at FROM images i WHERE i.sku = UPPER(p.sku) AND i.slot = 1) AS hero_at
     FROM products p LEFT JOIN movements m ON m.product_id = p.id LEFT JOIN colours c ON c.sku = UPPER(p.sku)
     GROUP BY p.id ORDER BY p.active DESC, p.sku`).all();
+  // Hero photo (slot 1) URL per SKU, used for product cards
+  results.forEach(r => { r.hero = r.hero_at && url ? imgUrl(url.origin, r.sku.toUpperCase(), 1, r.hero_at) : null; delete r.hero_at; });
   return json({ ok: true, products: applyComboStock(results), channels: CHANNELS });
 }
 
@@ -1243,7 +1246,7 @@ export default {
       switch (action) {
         case 'me': return json({ ok: true, user });
         case 'logout': return logout(db, request);
-        case 'listProducts': return listProducts(db);
+        case 'listProducts': return listProducts(db, url);
         case 'saveProduct': return saveProduct(db, body);
         case 'deleteProduct': return deleteProduct(db, body);
         case 'listMovements': return listMovements(db, url);

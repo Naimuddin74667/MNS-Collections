@@ -977,13 +977,18 @@ function familyName(all) {
   return common.length >= 2 ? common.join(' ') : list[0].name;
 }
 const variantOrder = (a, b) => (isCombo(b) - isCombo(a)) || a.sku.localeCompare(b.sku);
+// Card photo: the combo's Hero first, then any colour's Hero, then the old thumbnail
+function famPhoto(items) {
+  const act = items.filter(x => x.active), pick = f => (act.find(f) || items.find(f) || {});
+  return pick(x => isCombo(x) && x.hero).hero || pick(x => isCombo(x) && x.image).image || pick(x => x.hero).hero || pick(x => x.image).image || null;
+}
 // Group products by design (parent SKU, with its -COMBO)
 function groupFamilies(list) {
   const map = new Map();
   list.forEach(p => { const k = famKey(p.sku); if (!map.has(k)) map.set(k, []); map.get(k).push(p); });
   return [...map.entries()].map(([key, items]) => { items = items.slice().sort(variantOrder);
     return { key, parent: key, items, name: familyName(items), total: items.filter(x => !isCombo(x)).reduce((s, x) => s + x.stock, 0),
-      photo: (items.find(x => isCombo(x) && x.image) || items.find(x => x.image) || {}).image, active: items.some(x => x.active) }; });
+      photo: famPhoto(items), active: items.some(x => x.active) }; });
 }
 const families = () => groupFamilies(products.slice().sort((a, b) => a.sku.localeCompare(b.sku)));
 const famOf = key => products.filter(p => famKey(p.sku) === key).sort(variantOrder);
