@@ -235,6 +235,13 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .back:hover{color:var(--accent)}
 .skupick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .skupick button{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:4px 12px;cursor:pointer;font-size:13px}
+ #loadbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:9999;overflow:hidden;opacity:0;transition:opacity .2s;pointer-events:none}
+#loadbar.on{opacity:1}#loadbar::before{content:"";position:absolute;inset:0;width:35%;background:var(--accent,#590D20);animation:lb 1s ease-in-out infinite}
+@keyframes lb{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin{display:inline-block;width:18px;height:18px;border:2px solid var(--line2,#ddd);border-top-color:var(--accent,#590D20);border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle}
+.ph-box{position:relative}.ph-busy{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;background:rgba(255,255,255,.7);font-size:11px;color:var(--muted)}
+.ph-loading{grid-column:1/-1;padding:30px;text-align:center;color:var(--muted)}
 .ph-col{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
 .ph-col .sw{width:16px;height:16px}.ph-col .tag{font-size:11px;padding:1px 7px;border-radius:10px;background:var(--surface2);color:var(--muted)}
 .ph-col input[type=text]{width:180px;padding:4px 8px}.ph-col input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
@@ -352,6 +359,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 </style>
 </head>
 <body>
+<div id="loadbar"></div>
 
 <!-- ================= LOGIN ================= -->
 <section id="loginView" class="hidden">
@@ -830,7 +838,13 @@ function toast(text, isErr) {
 }
 
 // Single entry point for all API calls
+let apiPending = 0;
+const loadBar = d => { apiPending = Math.max(0, apiPending + d); const el = document.getElementById('loadbar'); if (el) el.classList.toggle('on', apiPending > 0); };
 async function api(action, body, query = '') {
+  loadBar(1);
+  try { return await apiCall(action, body, query); } finally { loadBar(-1); }
+}
+async function apiCall(action, body, query = '') {
   const opts = { headers: {} };
   if (token) opts.headers.Authorization = 'Bearer ' + token;
   if (body) {
@@ -873,11 +887,11 @@ function comboSwatch(group) {
 // Jewellery-trade colour names (what GIVA, Palmonas, Tanishq and Amazon shoppers use). auto:false = never picked by detection, only by hand.
 const PALETTE = [
   ['Gold', '#D4A63A'], ['Rose Gold', '#D99A8B'], ['Silver', '#C9CDD2'], ['Oxidised Silver', '#6E6A64'], ['Antique Gold', '#A8843A'], ['Gunmetal', '#4A4C50'],
-  ['Mint Green', '#98E2B4'], ['Emerald Green', '#1E8C5A'], ['Sea Green', '#2E9C7E'], ['Olive Green', '#7A8A3A'], ['Lime Green', '#B5D96A'], ['Bottle Green', '#0F4D32'],
+  ['Mint Green', '#98E2B4'], ['Pista Green', '#C3D88F'], ['Emerald Green', '#1E8C5A'], ['Sea Green', '#2E9C7E'], ['Olive Green', '#7A8A3A'], ['Lime Green', '#B5D96A'], ['Bottle Green', '#0F4D32'],
   ['Aqua Blue', '#7FD3D3'], ['Turquoise', '#30C0C0'], ['Sky Blue', '#8EC5EE'], ['Royal Blue', '#2F55C8'], ['Navy Blue', '#1F2F5C'], ['Sapphire Blue', '#1A4AA0'],
   ['Teal', '#1F8A8A'], ['Lavender', '#B4A6E0'], ['Lilac', '#C8A2C8'], ['Amethyst Purple', '#8B5FBF'], ['Purple', '#6A2C91'], ['Wine', '#722F37'],
   ['Baby Pink', '#F6C1CF'], ['Blush Pink', '#E9A0B4'], ['Hot Pink', '#E0457B'], ['Peach', '#F5B99A'], ['Coral', '#F07A6A'], ['Ruby Red', '#B3123A'], ['Maroon', '#7A1E2C'],
-  ['Orange', '#F08A30'], ['Topaz Yellow', '#F2C230'], ['Champagne', '#E8D2A8', false], ['Brown', '#7A4E2D'], ['Black', '#2B2B2B'],
+  ['Orange', '#F08A30'], ['Lemon Yellow', '#F2E27A'], ['Topaz Yellow', '#F2C230'], ['Champagne', '#E8D2A8', false], ['Brown', '#7A4E2D'], ['Black', '#2B2B2B'],
   ['Pearl White', '#F3EFE6', false], ['Ivory', '#FFF6E5', false], ['Crystal Clear', '#E6ECF2', false], ['Grey', '#9A9A9A'], ['Multicolour', '#B0A0C0', false],
 ];
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
@@ -893,6 +907,14 @@ function nearestColour(rgb, names) {
     const P = rgbLab(hexRgb(h)), d = (L[0] - P[0]) ** 2 * 0.5 + (L[1] - P[1]) ** 2 + (L[2] - P[2]) ** 2; if (d < bd) { bd = d; best = [n, h]; } }
   return best;
 }
+// Beads photograph paler than they are (highlights, white background): lift colourfulness before naming
+const METAL_NAMES = ['Gold', 'Rose Gold', 'Silver', 'Oxidised Silver', 'Antique Gold', 'Gunmetal', 'Grey'];
+const BEAD_NAMES = PALETTE.filter(([n, , a]) => a !== false && !METAL_NAMES.includes(n)).map(([n]) => n);
+function vivid([r, g, b]) {
+  let [h, s, l] = rgbHsl(r, g, b); s = Math.max(s, 0.35); l = Math.min(0.78, Math.max(0.3, l));
+  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q, k = t => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  return [k(h / 360 + 1 / 3), k(h / 360), k(h / 360 - 1 / 3)].map(v => Math.round(v * 255));
+}
 const rgbHsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
   if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1));
   const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, s, l]; };
@@ -902,25 +924,26 @@ async function detectColour(src) {
   const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read the Hero photo')); i.src = src; });
   const W = 140, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth)), c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0, W, H); const px = ctx.getImageData(0, 0, W, H).data;
-  const bins = Array.from({ length: 36 }, () => [0, 0, 0, 0]), metal = { gold: [0, 0, 0, 0], silver: [0, 0, 0, 0], dark: [0, 0, 0, 0] }; let total = 0;
-  const add = (a, r, g, b) => { a[0] += r; a[1] += g; a[2] += b; a[3]++; };
+  const B = 24, bins = Array.from({ length: B }, () => [0, 0, 0, 0, 0]), metal = { gold: [0, 0, 0, 0], silver: [0, 0, 0, 0], dark: [0, 0, 0, 0] }; let total = 0;
+  const add = (a, r, g, b, w = 1) => { a[0] += r * w; a[1] += g * w; a[2] += b * w; a[3] += w; if (a.length > 4) a[4]++; };
   for (let i = 0; i < px.length; i += 4) {
-    const r = px[i], g = px[i + 1], b = px[i + 2]; if (Math.min(r, g, b) >= 232) continue; // background
-    const [h, s, l] = rgbHsl(r, g, b); total++;
-    if (l < 0.16) { add(metal.dark, r, g, b); continue; }
-    if (s < 0.14) { add(metal.silver, r, g, b); continue; }
-    if (h >= 33 && h <= 56 && s >= 0.3 && l >= 0.3 && l <= 0.78) { add(metal.gold, r, g, b); continue; }
-    add(bins[Math.floor(h / 10) % 36], r, g, b);
+    const r = px[i], g = px[i + 1], b = px[i + 2]; if (Math.min(r, g, b) >= 232) continue; // white background
+    const [h, s, l] = rgbHsl(r, g, b); if (s < 0.1 && l > 0.86) continue; total++;
+    if (l < 0.15) { add(metal.dark, r, g, b); continue; }
+    if (s < 0.12) { add(metal.silver, r, g, b); continue; }
+    if (h >= 15 && h <= 55 && s >= 0.45 && l <= 0.8) { add(metal.gold, r, g, b); continue; } // gold findings
+    add(bins[Math.floor(h / (360 / B)) % B], r, g, b, s); // bead / stone colour, weighted by how colourful it is
   }
   if (!total) return null;
   const avg = a => [a[0] / a[3], a[1] / a[3], a[2] / a[3]];
   let top = 0; bins.forEach((b, i) => { if (b[3] > bins[top][3]) top = i; });
-  const cl = [0, 0, 0, 0]; [-1, 0, 1].forEach(k => { const b = bins[(top + k + 36) % 36]; for (let j = 0; j < 4; j++) cl[j] += b[j]; });
-  if (cl[3] >= total * 0.12) return nearestColour(avg(cl));
+  const cl = [0, 0, 0, 0, 0]; [-1, 0, 1].forEach(k => { const b = bins[(top + k + B) % B]; for (let j = 0; j < 5; j++) cl[j] += b[j]; });
   const m = Object.entries(metal).sort((a, b) => b[1][3] - a[1][3])[0];
+  // coloured beads/stones win unless the piece is mostly metal
+  if (cl[4] >= total * 0.1 && cl[4] * 1.5 >= m[1][3]) return nearestColour(vivid(avg(cl)), BEAD_NAMES);
   if (m[0] === 'gold') return nearestColour(avg(m[1]), ['Gold', 'Antique Gold', 'Rose Gold']);
   if (m[0] === 'dark') return ['Black', '#2B2B2B'];
-  return nearestColour(avg(m[1]), ['Silver', 'Oxidised Silver', 'Gunmetal', 'Grey']);
+  return nearestColour(avg(m[1]), ['Silver', 'Oxidised Silver', 'Gunmetal']);
 }
 function skuParts(sku) {
   const parts = String(sku || '').toUpperCase().split('-');
@@ -1115,6 +1138,11 @@ async function showApp() {
   if (isAdmin()) loadAmazonBoard(true);
 }
 
+// Lighter refresh after saving a product, price or colour (stock history is unchanged)
+async function refreshProducts() {
+  try { const p = await api('listProducts'); products = p.products; setColourMap(); channels = p.channels || channels; renderAll(); }
+  catch (e) { toast(e.message, true); }
+}
 async function refreshAll() {
   try {
     const [p, m, o] = await Promise.all([api('listProducts'), api('listMovements', null, '&limit=2000'), api('amzOrders').catch(() => ({ orders: [] }))]);
@@ -1439,13 +1467,15 @@ $('pvPrice').addEventListener('click', e => {
     $('prProduct').value = hasFam ? fam : String(p.id); $('prQty').value = 1; prLoadProduct(); go('pricing');
   }
   if (e.target.closest('#ppSave')) busy(e.target.closest('#ppSave'), 'Saving…', async () => {
+    const jobs = [];
     for (const tr of document.querySelectorAll('#ppTable tr[data-pid]')) {
       const p = products.find(x => x.id === Number(tr.dataset.pid)), body = { ...p };
       tr.querySelectorAll('[data-f]').forEach(i => body[i.dataset.f] = i.value);
       if (Number(body.mrp) && Number(body.mrp) < Number(body.sell_price)) throw new Error(p.sku + ': MRP is lower than the selling price');
-      if (['cost_price', 'sell_price', 'mrp'].some(k => Number(body[k]) !== Number(p[k]))) await api('saveProduct', body);
+      if (['cost_price', 'sell_price', 'mrp'].some(k => Number(body[k]) !== Number(p[k]))) jobs.push(body);
     }
-    toast('Prices saved'); await refreshAll();
+    await Promise.all(jobs.map(b => api('saveProduct', b)));
+    toast('Prices saved'); refreshProducts();
   });
   if (e.target.closest('#ppPush')) {
     const items = famOf(pvFam);
@@ -1610,8 +1640,7 @@ $('productForm').addEventListener('submit', async e => {
   try {
     await api('saveProduct', body);
     closeModals(); toast('Product saved');
-    await refreshAll();
-    if (!body.id) go('product/' + famKey(body.sku));
+    if (body.id) refreshProducts(); else { await refreshProducts(); go('product/' + famKey(body.sku)); }
   } catch (err) { toast(err.message, true); }
 });
 $('pmDelete').addEventListener('click', async () => {
@@ -2165,11 +2194,13 @@ $('lfSend').addEventListener('click', e => {
 
 // ---------- photos ----------
 const PH_MAX = 9, phLabel = slot => slot === 10 ? 'Cut-out (PNG) · website' : slot === 1 ? '1 · Hero (main)' : String(slot);
-let phSku = '', phImages = [], phTarget = 0, phDrag = 0;
+let phSku = '', phImages = [], phTarget = 0, phDrag = 0, phShown = '';
 
 async function loadPhotos() {
+  if (phShown !== phSku) { $('phGrid').innerHTML = '<div class="ph-loading"><span class="spin"></span> Loading photos…</div>'; }
   try { phImages = (await api('listImages', null, '&sku=' + encodeURIComponent(phSku))).images; }
   catch (e) { phImages = []; toast(e.message, true); }
+  phShown = phSku;
   const filled = phImages.filter(x => x.slot <= PH_MAX).map(x => x.slot);
   const last = Math.min(PH_MAX, Math.max(1, ...filled) + 1); // show up to the last photo plus one empty slot
   const slots = [...Array.from({ length: last }, (_, i) => i + 1), 10];
@@ -2229,10 +2260,21 @@ async function prepPhoto(file, slot) {
   }
   throw new Error('Photo is too large even after compressing');
 }
+function slotBusy(slot, file, text) {
+  let el = $('phGrid').querySelector(`.ph-slot[data-slot="${slot}"]`);
+  if (!el) { const ref = $('phGrid').querySelector('.ph-slot[data-slot="10"]'); el = document.createElement('div'); el.className = 'ph-slot'; el.dataset.slot = slot;
+    el.innerHTML = `<div class="ph-box"></div><div>${esc(phLabel(slot))}</div>`; $('phGrid').insertBefore(el, ref); }
+  const box = el.querySelector('.ph-box');
+  if (file) box.innerHTML = `<img src="${URL.createObjectURL(file)}" alt="">`;
+  box.querySelector('.ph-busy')?.remove();
+  if (text) box.insertAdjacentHTML('beforeend', `<div class="ph-busy"><span class="spin"></span>${esc(text)}</div>`);
+}
 async function uploadPhoto(file, slot) {
+  slotBusy(slot, file, 'Preparing…');
   $('phMsg').textContent = `Uploading ${slot === 10 ? 'cut-out' : slot === 1 ? 'Hero' : 'photo ' + slot}…`;
-  const data = await prepPhoto(file, slot);
-  await api('saveImage', { sku: phSku, slot, data });
+  let data;
+  try { data = await prepPhoto(file, slot); slotBusy(slot, null, 'Uploading…'); await api('saveImage', { sku: phSku, slot, data }); slotBusy(slot, null, ''); }
+  catch (e) { slotBusy(slot, null, ''); throw e; }
   if (slot === 1) { const n = await autoColour(phSku, 'data:image/jpeg;base64,' + data).catch(() => null); if (n) toast('Colour set to ' + n + ' from the Hero photo — Edit to change'); }
 }
 $('phGrid').addEventListener('click', async e => {
@@ -2243,7 +2285,7 @@ $('phGrid').addEventListener('click', async e => {
 });
 $('phFile').addEventListener('change', async () => {
   const f = $('phFile').files[0]; if (!f) return;
-  try { await uploadPhoto(f, phTarget); $('phMsg').textContent = 'Saved.'; await loadPhotos(); }
+  try { await uploadPhoto(f, phTarget); $('phMsg').textContent = 'Saved.'; loadPhotos(); }
   catch (err) { $('phMsg').textContent = ''; toast(err.message, true); }
 });
 $('phAddMany').addEventListener('click', () => { $('phMulti').value = ''; $('phMulti').click(); });
@@ -2260,8 +2302,11 @@ async function bulkUpload(list) {
   const plan = [...numbered, ...rest.map(f => [f, free.shift() || 0])].filter(x => x[1]);
   if (!files.length) return;
   if (plan.length < files.length) toast(`${files.length - plan.length} file(s) skipped — all 9 photo slots are full.`, true);
-  try { for (const [f, slot] of plan) await uploadPhoto(f, slot); $('phMsg').textContent = `Saved ${plan.length} photo(s).`; }
-  catch (err) { toast(err.message, true); }
+  plan.forEach(([f, slot]) => slotBusy(slot, f, 'Waiting…'));
+  const queue = plan.slice(), errs = [];
+  await Promise.all([0, 1, 2].map(async () => { while (queue.length) { const [f, slot] = queue.shift(); try { await uploadPhoto(f, slot); } catch (err) { errs.push(f.name + ': ' + err.message); } } }));
+  $('phMsg').textContent = `Saved ${plan.length - errs.length} of ${plan.length} photo(s).`;
+  if (errs.length) toast(errs.join('\n'), true);
   await loadPhotos();
 }
 $('phGrid').addEventListener('dragover', e => { if (!phDrag && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });

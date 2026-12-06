@@ -1223,9 +1223,9 @@ export default {
     const db = env.DB;
     try {
       await ensureTables(db);
-      await loadColours(db);
       const imgMatch = request.method === 'GET' && url.pathname.match(/^\/img\/([^/]+)\/(\d{1,2})(?:-\d*)?\.(?:jpg|webp)$/i);
       if (imgMatch) return serveImage(db, imgMatch);
+      await loadColours(db);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
       // Public
