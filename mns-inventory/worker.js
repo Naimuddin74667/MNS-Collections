@@ -977,7 +977,7 @@ const DROP_KEYS = /^(main_product_image_locator|other_product_image_locator_\d+|
 
 // Fields that describe the template's own product (an earring) — dropped when listing a different product type
 const TYPE_KEYS = ['back_finding', 'earring_design', 'item_type_name', 'recommended_browse_nodes', 'theme', 'item_dimensions', 'item_weight',
-  'gem_type', 'stones', 'stone', 'material', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
+  'gem_type', 'stones', 'stone', 'material', 'ring', 'is_resizable', 'item_shape', 'setting_type', 'clasp_type', 'number_of_items', 'item_length', 'size'];
 const splitList = v => String(v || '').split(/[,/]+/).map(x => x.trim()).filter(Boolean);
 // Amazon's stone lists are fixed: glass/crystal beads go as simulated "Crystal"; colour names map to Amazon's colour families
 const amzStoneType = s => /pearl/i.test(s || '') ? 'Pearl' : 'Crystal';
@@ -1007,6 +1007,14 @@ function typeAttrs(a, d, fix) {
   const len = (String(raw.size || '').match(/(\d+(?:\.\d+)?)\s*cm\s*around/i) || [])[1];
   if (len) a.item_length = [{ value: Number(len), unit: 'centimeters', marketplace_id: M }];
   a.size = TEXT('Free Size');
+  if (fix.productType === 'RING') {
+    // Adjustable rings: free size with an Indian size range; approx. dimensions of the whole ring
+    const lo = String(raw.ring_size_min || '12'), hi = String(raw.ring_size_max || '18'), L = v => [{ value: v, language_tag: 'en_IN' }];
+    a.ring = [{ size: L(raw.ring_size || 'Free Size'), sizing_lower_range: L(lo), sizing_upper_range: L(hi), marketplace_id: M }];
+    a.is_resizable = [{ value: !/fixed/i.test(raw.closure || ''), marketplace_id: M }];
+    const cm = v => ({ value: v, unit: 'centimeters' });
+    a.item_dimensions = [{ length: cm(Number(raw.length_cm) || 2.2), width: cm(Number(raw.width_cm) || 2), height: cm(Number(raw.height_cm) || 1.2), marketplace_id: M }];
+  }
 }
 
 function buildAttrs(tpl, d, tplBase, base, fix) {
