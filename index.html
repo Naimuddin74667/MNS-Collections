@@ -125,19 +125,21 @@ nav.menu .soon{font-size:9px;letter-spacing:.1em;background:var(--blush);color:v
 @media (max-width:1000px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 12px}}
 .pc{position:relative;text-decoration:none;color:var(--ink);display:flex;flex-direction:column}
-.pc .p-img{aspect-ratio:4/5;background:var(--white);border-radius:var(--r);overflow:hidden;position:relative;border:1px solid var(--line)}
-.pc{transition:transform .35s cubic-bezier(.2,.8,.2,1);z-index:1}
-.pc .p-img{transition:box-shadow .35s,transform .35s cubic-bezier(.2,.8,.2,1),border-color .35s}
-.pc .p-img img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6%;opacity:0;transition:opacity .45s ease}
-.pc .p-img img.on{opacity:1}
-.pc.lift{transform:translateY(-10px);z-index:5}
-.pc.lift .p-img{transform:scale(1.04);box-shadow:0 26px 50px rgba(89,13,32,.20);border-color:var(--blush)}
-.pc .pips{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:5px;opacity:0;transition:opacity .3s;z-index:2}
-.pc .pips i{width:6px;height:6px;border-radius:50%;background:rgba(89,13,32,.25);transition:width .3s,background .3s}
-.pc .pips i.on{background:var(--burgundy);width:16px;border-radius:6px}
-.pc.lift .pips{opacity:1}
-.rail{padding-top:14px;margin-top:-14px}
-.pc .p-img .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--blush)}
+.pc .p-img{aspect-ratio:4/5;position:relative}
+.pc .tile{position:absolute;left:0;right:0;bottom:0;top:0;border-radius:var(--r);overflow:hidden;background:var(--white);border:1px solid var(--line);transition:top .45s cubic-bezier(.2,.8,.2,1),background .45s,box-shadow .45s}
+.pc .tile .flat{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6%}
+.pc .cut{position:absolute;left:50%;bottom:9%;width:88%;height:74%;object-fit:contain;transform:translateX(-50%);transform-origin:50% 100%;opacity:0;pointer-events:none;z-index:3;
+  filter:drop-shadow(0 10px 12px rgba(89,13,32,.18));transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .3s,filter .5s}
+/* once the background is removed: product stands on a blush tile and its top breaks out of the box */
+.pc .p-img.cutready .tile{top:30%;background:linear-gradient(180deg,var(--blush-2),var(--white));}
+.pc .p-img.cutready .tile .flat{opacity:0}
+.pc .p-img.cutready .cut{opacity:1}
+.pc:hover .p-img.cutready .cut,.pc.pop .p-img.cutready .cut{transform:translateX(-50%) translateY(-9%) scale(1.12);filter:drop-shadow(0 22px 20px rgba(89,13,32,.28))}
+.pc:hover .p-img.cutready .tile{box-shadow:0 18px 36px rgba(89,13,32,.14)}
+.pc:hover .p-img:not(.cutready) .tile{box-shadow:0 18px 36px rgba(89,13,32,.14)}
+.pc .p-img.cutready .badge,.pc .p-img.cutready .wish{top:auto;bottom:10px}
+.rail{padding-top:18px;margin-top:-18px}
+.pc .p-img .ph{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;color:var(--blush)}
 .pc .p-img .ph svg{width:40%}
 .badge{position:absolute;top:12px;left:12px;font-size:11.5px;font-weight:500;letter-spacing:.04em;padding:3px 10px;border-radius:999px;background:var(--burgundy);color:var(--ivory);z-index:2}
 .badge.low{background:var(--blush);color:var(--burgundy)}
@@ -588,8 +590,8 @@ function card(p, only) {
   const off = v.mrp ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const badge = st.s === "out" ? `<span class="badge out">Sold out</span>` : st.s === "low" ? `<span class="badge low">Only ${st.left} left</span>` : p.isNew ? `<span class="badge">New</span>` : "";
   return `<a class="pc" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
-    <div class="p-img">${imgs.length ? imgs.slice(0, 6).map((u, i) => `<img class="${i ? "" : "on"}" src="${esc(u)}" alt="${i ? "" : esc(p.name)}" loading="lazy">`).join("") + (imgs.length > 1 ? `<span class="pips" aria-hidden="true">${imgs.slice(0, 6).map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</span>` : "") : `<span class="ph">${GEM}</span>`}${badge}
-      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div>
+    <div class="p-img"${imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
+      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true"></div>
     <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
     <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
     ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map(x => `<i title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
@@ -855,25 +857,74 @@ document.addEventListener("submit", e => {
 });
 $("sBtn").addEventListener("click", () => { const m = $("msearch"); m.classList.toggle("open"); if (m.classList.contains("open")) m.querySelector("input").focus(); });
 
-/* ===== card pop-up + photo cycle (hover on PC, auto when in view on phones) ===== */
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+/* ===== product cut-outs: remove the white photo background so the jewellery pops out of its tile =====
+   Works on studio photos with a plain white background (like the Hero photo). Anything else keeps the normal photo. */
+const CUTS = new Map();
+function cutout(url) {
+  if (CUTS.has(url)) return CUTS.get(url);
+  const job = new Promise((res, rej) => {
+    const im = new Image(); im.crossOrigin = "anonymous";
+    im.onload = () => {
+      try {
+        const sc = Math.min(1, 700 / Math.max(im.naturalWidth, im.naturalHeight));
+        const w = Math.round(im.naturalWidth * sc), h = Math.round(im.naturalHeight * sc);
+        const c = document.createElement("canvas"); c.width = w; c.height = h;
+        const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(im, 0, 0, w, h);
+        const d = x.getImageData(0, 0, w, h), px = d.data, N = w * h;
+        const lum = i => Math.min(px[i * 4], px[i * 4 + 1], px[i * 4 + 2]);
+        // the photo must have a white border, otherwise leave it alone
+        let edge = 0, white = 0;
+        for (let k = 0; k < w; k++) { edge += 2; white += (lum(k) > 232) + (lum((h - 1) * w + k) > 232); }
+        for (let k = 0; k < h; k++) { edge += 2; white += (lum(k * w) > 232) + (lum(k * w + w - 1) > 232); }
+        if (white / edge < 0.9) return rej(new Error("not a white-background photo"));
+        // flood-fill the background from the edges
+        const bg = new Uint8Array(N), stack = [];
+        const push = i => { if (!bg[i] && lum(i) > 228) { bg[i] = 1; stack.push(i); } };
+        for (let k = 0; k < w; k++) { push(k); push((h - 1) * w + k); }
+        for (let k = 0; k < h; k++) { push(k * w); push(k * w + w - 1); }
+        while (stack.length) { const i = stack.pop(), xx = i % w;
+          if (xx > 0) push(i - 1); if (xx < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < N - w) push(i + w); }
+        // white areas enclosed by the piece (inside hoops, rings, bows) are background too — only large, flat, pure-white areas, so pearl highlights stay
+        const seen = new Uint8Array(N), minArea = N * 0.004;
+        for (let s0 = 0; s0 < N; s0++) {
+          if (bg[s0] || seen[s0] || lum(s0) < 246) continue;
+          const comp = [s0]; seen[s0] = 1;
+          for (let k = 0; k < comp.length; k++) { const i = comp[k], xx = i % w;
+            for (const n of [xx > 0 ? i - 1 : -1, xx < w - 1 ? i + 1 : -1, i - w, i + w]) if (n >= 0 && n < N && !seen[n] && !bg[n] && lum(n) >= 246) { seen[n] = 1; comp.push(n); } }
+          if (comp.length > minArea) comp.forEach(i => { bg[i] = 1; });
+        }
+        let minX = w, minY = h, maxX = 0, maxY = 0;
+        for (let i = 0; i < N; i++) {
+          if (bg[i]) { px[i * 4 + 3] = 0; continue; }
+          // soften the edge next to the background
+          const xx = i % w, yy = (i / w) | 0;
+          if ((xx > 0 && bg[i - 1]) || (xx < w - 1 && bg[i + 1]) || (yy > 0 && bg[i - w]) || (yy < h - 1 && bg[i + w])) px[i * 4 + 3] = Math.min(255, (255 - lum(i)) * 6 + 60);
+          if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; if (yy > maxY) maxY = yy;
+        }
+        if (maxX <= minX || maxY <= minY) return rej(new Error("empty"));
+        x.putImageData(d, 0, 0);
+        const t = document.createElement("canvas"), cw = maxX - minX + 1, ch = maxY - minY + 1; t.width = cw; t.height = ch;
+        t.getContext("2d").drawImage(c, minX, minY, cw, ch, 0, 0, cw, ch);
+        t.toBlob(b => b ? res(URL.createObjectURL(b)) : rej(new Error("blob")), "image/png");
+      } catch (e) { rej(e); }
+    };
+    im.onerror = () => rej(new Error("load"));
+    im.src = url;
+  });
+  CUTS.set(url, job); return job;
+}
+function applyCut(box) {
+  const url = box.dataset.cut; if (!url || box.dataset.cutDone) return; box.dataset.cutDone = 1;
+  const q = () => cutout(url).then(src => { const im = box.querySelector(".cut"); im.onload = () => box.classList.add("cutready"); im.src = src; }).catch(() => {});
+  (window.requestIdleCallback || setTimeout)(q);
+}
+const cutIO = "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { cutIO.unobserve(en.target); applyCut(en.target); } }), { rootMargin: "300px" }) : null;
 const canHover = matchMedia("(hover: hover)").matches;
-function cardShow(c, i) { const imgs = c.querySelectorAll(".p-img img"), pips = c.querySelectorAll(".pips i");
-  imgs.forEach((im, j) => im.classList.toggle("on", j === i)); pips.forEach((d, j) => d.classList.toggle("on", j === i)); c._i = i; }
-function cardStart(c) {
-  if (c._t) return; c.classList.add("lift");
-  const n = c.querySelectorAll(".p-img img").length; if (n < 2 || reduceMotion) return;
-  c._t = setTimeout(function next() { cardShow(c, ((c._i || 0) + 1) % n); c._t = setTimeout(next, 1100); }, 450);
-}
-function cardStop(c) { clearTimeout(c._t); c._t = null; c.classList.remove("lift"); cardShow(c, 0); }
-if (canHover) {
-  document.addEventListener("mouseover", e => { const c = e.target.closest(".pc"); if (c && !c.contains(e.relatedTarget)) cardStart(c); });
-  document.addEventListener("mouseout", e => { const c = e.target.closest(".pc"); if (c && !c.contains(e.relatedTarget)) cardStop(c); });
-} else if ("IntersectionObserver" in window) {
-  const io = new IntersectionObserver(es => es.forEach(en => en.isIntersecting ? cardStart(en.target) : cardStop(en.target)), { threshold: .85 });
-  new MutationObserver(() => document.querySelectorAll(".pc:not([data-io])").forEach(c => { c.dataset.io = 1; io.observe(c); }))
-    .observe(document.body, { childList: true, subtree: true });
-}
+// phones: the piece pops up while its card is in the middle of the screen
+const popIO = !canHover && "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => en.target.classList.toggle("pop", en.isIntersecting)), { rootMargin: "-35% 0px -35% 0px" }) : null;
+new MutationObserver(() => document.querySelectorAll(".p-img[data-cut]:not([data-seen])").forEach(b => {
+  b.dataset.seen = 1; cutIO ? cutIO.observe(b) : applyCut(b); if (popIO) popIO.observe(b.closest(".pc"));
+})).observe(document.body, { childList: true, subtree: true });
 
 /* ===== interactions ===== */
 document.addEventListener("click", e => {
