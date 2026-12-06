@@ -99,6 +99,16 @@ async function ensureTables(db) {
       purchase_date TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_order_meta (
+      order_id TEXT PRIMARY KEY,
+      status TEXT,
+      purchase_date TEXT,
+      ship_by TEXT,
+      total REAL,
+      carrier TEXT,
+      tracking TEXT,
+      shipped_at TEXT,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS listings (
       parent TEXT PRIMARY KEY,
       data TEXT NOT NULL,
@@ -820,6 +830,10 @@ async function amzImportOrders(env, db) {
   for (const o of orders) {
     if (o.FulfillmentChannel === 'AFN') continue;
     const id = o.AmazonOrderId;
+    await db.prepare(`INSERT INTO amz_order_meta (order_id, status, purchase_date, ship_by, total) VALUES (?,?,?,?,?)
+      ON CONFLICT(order_id) DO UPDATE SET status = CASE WHEN amz_order_meta.shipped_at IS NOT NULL AND excluded.status IN ('Unshipped','PartiallyShipped') THEN amz_order_meta.status ELSE excluded.status END,
+        ship_by=excluded.ship_by, total=COALESCE(excluded.total, amz_order_meta.total), updated_at=datetime('now')`)
+      .bind(id, o.OrderStatus || '', o.PurchaseDate || null, o.LatestShipDate || null, o.OrderTotal ? Number(o.OrderTotal.Amount) : null).run();
     const { results: have } = await db.prepare('SELECT * FROM amz_orders WHERE order_id = ?').bind(id).all();
     if (o.OrderStatus === 'Canceled') {
       for (const h of have.filter(h => h.status === 'imported')) {
@@ -967,6 +981,36 @@ async function amzListFamily(env, db, body, user) {
     drafts: drafts.map(({ attributes, ...d }) => send ? d : { ...d, attributes }) });
 }
 
+// ---- Amazon orders for the Sales page ----
+//   GET  ?action=amzOrders                     → orders seen by the importer (status, ship-by, items)
+//   POST ?action=amzConfirmShipment { order_id, carrier, tracking, ship_date? }  (admin) → marks it shipped on Amazon
+async function amzOrders(db) {
+  const [{ results: meta }, { results: items }] = await Promise.all([
+    db.prepare('SELECT * FROM amz_order_meta ORDER BY purchase_date DESC LIMIT 500').all(),
+    db.prepare('SELECT order_id, item_id, sku, qty, status FROM amz_orders').all(),
+  ]);
+  const by = {};
+  items.forEach(i => (by[i.order_id] = by[i.order_id] || []).push(i));
+  return json({ ok: true, orders: meta.map(m => ({ ...m, items: by[m.order_id] || [] })) });
+}
+
+async function amzConfirmShipment(env, db, body) {
+  const id = text(body.order_id, 40), carrier = text(body.carrier, 60), tracking = text(body.tracking, 60);
+  if (!id || !carrier || !tracking) return fail('Order, courier and tracking number are required');
+  const { results: items } = await db.prepare('SELECT item_id, qty FROM amz_orders WHERE order_id = ?').bind(id).all();
+  if (!items.length) return fail('No items found for this order — run Import Amazon orders first');
+  const shipDate = /^\d{4}-\d{2}-\d{2}$/.test(body.ship_date || '') ? new Date(body.ship_date + 'T12:00:00+05:30') : new Date();
+  const r = await spCall(env, 'POST', `/orders/v0/orders/${encodeURIComponent(id)}/shipmentConfirmation`, {
+    marketplaceId: SP_MARKETPLACE,
+    packageDetail: { packageReferenceId: '1', carrierCode: 'Other', carrierName: carrier, trackingNumber: tracking,
+      shipDate: shipDate.toISOString(), orderItems: items.map(i => ({ orderItemId: i.item_id, quantity: i.qty })) },
+  });
+  if (!r.ok) return fail('Amazon: ' + ((r.data.errors || []).map(e => e.message || e.code).join('; ') || 'HTTP ' + r.status));
+  await db.prepare(`UPDATE amz_order_meta SET status='Shipped', carrier=?, tracking=?, shipped_at=datetime('now'), updated_at=datetime('now') WHERE order_id=?`)
+    .bind(carrier, tracking, id).run();
+  return json({ ok: true });
+}
+
 // ---------- router ----------
 export default {
   async scheduled(event, env, ctx) {
@@ -1024,6 +1068,7 @@ export default {
         case 'listImages': return listImages(db, url);
         case 'saveImage': return saveImage(db, body, user);
         case 'deleteImage': return deleteImage(db, body);
+        case 'amzOrders': return amzOrders(db);
       }
 
       // Admin only
@@ -1044,6 +1089,7 @@ export default {
         case 'amzSyncStock': return json({ ok: true, results: await syncFamilies(env, db, body.sku ? [body.sku] : null) });
         case 'amzImportOrders': return json({ ok: true, ...(await amzImportOrders(env, db)) });
         case 'amzListFamily': return amzListFamily(env, db, body, user);
+        case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
