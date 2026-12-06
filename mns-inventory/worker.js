@@ -987,7 +987,13 @@ function typeAttrs(a, d, fix) {
   if (raw.closure && fix.productType === 'BRACELET') a.clasp_type = TEXT(raw.closure);
   const w = Number(raw.weight_g); if (w > 0) a.item_weight = [{ value: w, unit: 'grams', marketplace_id: M }];
   const n = (String(raw.pack_contents || '').match(/^\s*(\d+)/) || [])[1]; if (n && Number(n) > 1) a.number_of_items = [{ value: Number(n), marketplace_id: M }];
-  if (raw.stone) a.stones = [{ id: 1, type: { value: raw.stone, language_tag: 'en_IN' }, creation_method: { value: 'Simulated', language_tag: 'en_IN' }, treatment_method: { value: 'Not Treated', language_tag: 'en_IN' }, marketplace_id: M }];
+  const stoneCol = d.role === 'combo' ? 'Multicolour' : (d.colour || 'Multicolour');
+  if (raw.stone) a.stones = [{ id: 1, type: { value: raw.stone, language_tag: 'en_IN' }, color: { value: stoneCol, language_tag: 'en_IN' },
+    creation_method: { value: 'Simulated', language_tag: 'en_IN' }, treatment_method: { value: 'Not Treated', language_tag: 'en_IN' }, marketplace_id: M }];
+  a.gem_type = TEXT(raw.gem_type || (/glass/i.test(raw.stone || '') ? 'Glass' : /crystal|cz|zircon/i.test(raw.stone || '') ? 'Crystal' : 'Glass'));
+  // Length: "16 cm around" in the size text, else none
+  const len = (String(raw.size || '').match(/(\d+(?:\.\d+)?)\s*cm\s*around/i) || [])[1];
+  if (len) a.item_length = [{ value: Number(len), unit: 'centimeters', marketplace_id: M }];
   a.size = TEXT('Free Size');
 }
 
