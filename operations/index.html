@@ -235,6 +235,9 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .back:hover{color:var(--accent)}
 .skupick{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .skupick button{border:1px solid var(--line);background:var(--surface);border-radius:20px;padding:4px 12px;cursor:pointer;font-size:13px}
+.ph-col{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px;font-size:13px}
+.ph-col .sw{width:16px;height:16px}.ph-col .tag{font-size:11px;padding:1px 7px;border-radius:10px;background:var(--surface2);color:var(--muted)}
+.ph-col input[type=text]{width:180px;padding:4px 8px}.ph-col input[type=color]{width:34px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
 .skupick button.on{border-color:var(--accent);background:var(--surface2);color:var(--accent);font-weight:500}
 .price-in{width:90px;text-align:right;padding:5px 8px}
 
@@ -486,6 +489,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
               <button type="button" class="btn sm amz-only" id="phFromAmz" title="Fill empty slots with the photos already on Amazon"><i class="ti ti-download"></i> Copy from Amazon</button>
               <button type="button" class="btn sm" id="phAddMany"><i class="ti ti-upload"></i> Bulk upload…</button>
               <button type="button" class="btn sm primary amz-only" id="phSend"><i class="ti ti-send"></i> Send photos to Amazon</button></div>
+            <div class="ph-col" id="phCol"></div>
+            <datalist id="colourList"></datalist>
             <p class="hint">Slot 1 is the main photo (Hero); its background is made pure white automatically. Photos are resized to 2000 px JPEG.
               Slots 2–9 are for any extra photos (on model, close-up, size chart, packaging…), up to 8. <b>Drag</b> a photo, or use the arrows, to change the order.
               <b>Bulk upload</b> (or drop files from your folder onto the photos) places files by the number at the start of the name (01…, 02…); files without a number fill the empty slots. A file with "cutout" in its name goes to the Cut-out slot. Photos 1–9 go to Amazon and the website in this order; the Cut-out (transparent PNG) is used only for the website's pop-out cards.</p>
@@ -856,16 +861,78 @@ const COLOURS = {
   RED: ['Red', '#B83A3A'], BLU: ['Blue', '#3A63B8'], PNK: ['Pink', '#E08AA8'], MRN: ['Maroon', '#7A1E2C'], MLT: ['Multi', 'conic-gradient(#D4A63A,#B83A3A,#3A63B8,#3F8F5B,#D4A63A)'],
   LIM: ['Lime Green', '#B5D96A'], LAV: ['Lavender', '#9B8FD6'], AQU: ['Aqua Blue', '#7FD3D3'], DGN: ['Dark Green', '#1F6B3A'],
 };
+// Colour names set per SKU (auto from the Hero photo, or typed) — override the code names above
+let COLOUR_OF = {};
+function setColourMap() { COLOUR_OF = {}; products.forEach(p => { if (p.colour_name) COLOUR_OF[p.sku.toUpperCase()] = { name: p.colour_name, hex: p.colour_hex, auto: !!p.colour_auto }; }); }
+function comboSwatch(group) {
+  const hexes = products.filter(p => p.active && p.sku.toUpperCase().startsWith(group + '-') && !/-COMBO$/i.test(p.sku))
+    .map(p => { const o = COLOUR_OF[p.sku.toUpperCase()], c = COLOURS[p.sku.toUpperCase().split('-').pop()]; return (o && o.hex) || (c && c[1].startsWith('#') ? c[1] : null); }).filter(Boolean);
+  if (hexes.length < 2) return 'linear-gradient(90deg,#D4A63A 50%,#C9CDD2 50%)';
+  return 'linear-gradient(90deg,' + hexes.map((h, i) => `${h} ${Math.round(i / hexes.length * 100)}% ${Math.round((i + 1) / hexes.length * 100)}%`).join(',') + ')';
+}
+// Jewellery-trade colour names (what GIVA, Palmonas, Tanishq and Amazon shoppers use). auto:false = never picked by detection, only by hand.
+const PALETTE = [
+  ['Gold', '#D4A63A'], ['Rose Gold', '#D99A8B'], ['Silver', '#C9CDD2'], ['Oxidised Silver', '#6E6A64'], ['Antique Gold', '#A8843A'], ['Gunmetal', '#4A4C50'],
+  ['Mint Green', '#98E2B4'], ['Emerald Green', '#1E8C5A'], ['Sea Green', '#2E9C7E'], ['Olive Green', '#7A8A3A'], ['Lime Green', '#B5D96A'], ['Bottle Green', '#0F4D32'],
+  ['Aqua Blue', '#7FD3D3'], ['Turquoise', '#30C0C0'], ['Sky Blue', '#8EC5EE'], ['Royal Blue', '#2F55C8'], ['Navy Blue', '#1F2F5C'], ['Sapphire Blue', '#1A4AA0'],
+  ['Teal', '#1F8A8A'], ['Lavender', '#B4A6E0'], ['Lilac', '#C8A2C8'], ['Amethyst Purple', '#8B5FBF'], ['Purple', '#6A2C91'], ['Wine', '#722F37'],
+  ['Baby Pink', '#F6C1CF'], ['Blush Pink', '#E9A0B4'], ['Hot Pink', '#E0457B'], ['Peach', '#F5B99A'], ['Coral', '#F07A6A'], ['Ruby Red', '#B3123A'], ['Maroon', '#7A1E2C'],
+  ['Orange', '#F08A30'], ['Topaz Yellow', '#F2C230'], ['Champagne', '#E8D2A8', false], ['Brown', '#7A4E2D'], ['Black', '#2B2B2B'],
+  ['Pearl White', '#F3EFE6', false], ['Ivory', '#FFF6E5', false], ['Crystal Clear', '#E6ECF2', false], ['Grey', '#9A9A9A'], ['Multicolour', '#B0A0C0', false],
+];
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+function rgbLab([r, g, b]) {
+  const f = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4, [R, G, B] = [f(r), f(g), f(b)];
+  const x = (R * 0.4124 + G * 0.3576 + B * 0.1805) / 0.95047, y = R * 0.2126 + G * 0.7152 + B * 0.0722, z = (R * 0.0193 + G * 0.1192 + B * 0.9505) / 1.08883;
+  const t = v => v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116, [X, Y, Z] = [t(x), t(y), t(z)];
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function nearestColour(rgb, names) {
+  const L = rgbLab(rgb); let best = null, bd = 1e9;
+  for (const [n, h, auto] of PALETTE) { if (auto === false || (names && !names.includes(n))) continue;
+    const P = rgbLab(hexRgb(h)), d = (L[0] - P[0]) ** 2 * 0.5 + (L[1] - P[1]) ** 2 + (L[2] - P[2]) ** 2; if (d < bd) { bd = d; best = [n, h]; } }
+  return best;
+}
+const rgbHsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return [0, 0, l]; const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, s, l]; };
+// Main colour of the piece in a Hero photo: ignores the white background and gold/silver findings,
+// then names the strongest bead/stone colour; a piece that is all metal is named Gold / Rose Gold / Silver / Oxidised.
+async function detectColour(src) {
+  const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('Could not read the Hero photo')); i.src = src; });
+  const W = 140, H = Math.max(1, Math.round(W * im.naturalHeight / im.naturalWidth)), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const ctx = c.getContext('2d'); ctx.drawImage(im, 0, 0, W, H); const px = ctx.getImageData(0, 0, W, H).data;
+  const bins = Array.from({ length: 36 }, () => [0, 0, 0, 0]), metal = { gold: [0, 0, 0, 0], silver: [0, 0, 0, 0], dark: [0, 0, 0, 0] }; let total = 0;
+  const add = (a, r, g, b) => { a[0] += r; a[1] += g; a[2] += b; a[3]++; };
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2]; if (Math.min(r, g, b) >= 232) continue; // background
+    const [h, s, l] = rgbHsl(r, g, b); total++;
+    if (l < 0.16) { add(metal.dark, r, g, b); continue; }
+    if (s < 0.14) { add(metal.silver, r, g, b); continue; }
+    if (h >= 33 && h <= 56 && s >= 0.3 && l >= 0.3 && l <= 0.78) { add(metal.gold, r, g, b); continue; }
+    add(bins[Math.floor(h / 10) % 36], r, g, b);
+  }
+  if (!total) return null;
+  const avg = a => [a[0] / a[3], a[1] / a[3], a[2] / a[3]];
+  let top = 0; bins.forEach((b, i) => { if (b[3] > bins[top][3]) top = i; });
+  const cl = [0, 0, 0, 0]; [-1, 0, 1].forEach(k => { const b = bins[(top + k + 36) % 36]; for (let j = 0; j < 4; j++) cl[j] += b[j]; });
+  if (cl[3] >= total * 0.12) return nearestColour(avg(cl));
+  const m = Object.entries(metal).sort((a, b) => b[1][3] - a[1][3])[0];
+  if (m[0] === 'gold') return nearestColour(avg(m[1]), ['Gold', 'Antique Gold', 'Rose Gold']);
+  if (m[0] === 'dark') return ['Black', '#2B2B2B'];
+  return nearestColour(avg(m[1]), ['Silver', 'Oxidised Silver', 'Gunmetal', 'Grey']);
+}
 function skuParts(sku) {
   const parts = String(sku || '').toUpperCase().split('-');
   const last = parts[parts.length - 1];
   // ER-001-COMBO keeps its own listing (parent ER-001-COMBO) but belongs to the ER-001 family (group)
   if (parts.length >= 3 && last === 'COMBO')
     return { parent: parts.join('-'), group: parts.slice(0, -1).join('-'), code: last, label: 'Combo', combo: true,
-      swatch: 'linear-gradient(90deg,#D4A63A 50%,#C9CDD2 50%)' };
+      swatch: comboSwatch(parts.slice(0, -1).join('-')) };
   if (parts.length >= 3 && /^[A-Z]{2,4}$/.test(last)) {
-    const c = COLOURS[last], parent = parts.slice(0, -1).join('-');
-    return { parent, group: parent, code: last, label: c ? c[0] : last, swatch: c ? c[1] : 'var(--muted)' };
+    const c = COLOURS[last], parent = parts.slice(0, -1).join('-'), own = COLOUR_OF[parts.join('-')];
+    return { parent, group: parent, code: last, label: (own && own.name) || (c ? c[0] : last), codeLabel: c ? c[0] : last,
+      swatch: (own && own.hex) || (c ? c[1] : 'var(--muted)'), own };
   }
   const whole = String(sku || '').toUpperCase();
   return { parent: whole, group: whole, code: '', label: '', swatch: '' };
@@ -875,7 +942,7 @@ const isCombo = p => !!skuParts(p.sku).combo;
 // Name shared by all variants: "Gold Bow Stud Earrings" + "Silver Bow Stud Earrings" → "Bow Stud Earrings"
 function familyName(all) {
   const singles = all.filter(p => !isCombo(p)), list = singles.length ? singles : all;
-  const strip = p => { const l = skuParts(p.sku).label; return l ? p.name.replace(new RegExp('\\b' + l.replace(/\s+/g, '\\s+') + '\\b', 'i'), '').replace(/\s{2,}/g, ' ').trim() : p.name; };
+  const strip = p => { const sp = skuParts(p.sku); let n = p.name; for (const l of new Set([sp.label, sp.codeLabel].filter(Boolean))) n = n.replace(new RegExp('\\b' + l.replace(/\s+/g, '\\s+') + '\\b', 'i'), ''); return n.replace(/\s{2,}/g, ' ').trim(); };
   const names = [...new Set(list.map(strip))];
   if (names.length === 1 && names[0]) return names[0];
   const words = list.map(p => p.name.split(/\s+/));
@@ -1051,7 +1118,7 @@ async function showApp() {
 async function refreshAll() {
   try {
     const [p, m, o] = await Promise.all([api('listProducts'), api('listMovements', null, '&limit=2000'), api('amzOrders').catch(() => ({ orders: [] }))]);
-    products = p.products; channels = p.channels || channels; movements = m.movements; amzOrderList = o.orders || [];
+    products = p.products; setColourMap(); channels = p.channels || channels; movements = m.movements; amzOrderList = o.orders || [];
     fillFilters();
     renderAll();
   } catch (e) { toast(e.message, true); }
@@ -1408,8 +1475,55 @@ function pvPhotos(items) {
   const list = items.filter(p => p.active);
   if (!list.some(p => p.sku === pvSku)) pvSku = (list[0] || items[0]).sku;
   $('phPick').innerHTML = list.map(p => `<button data-phsku="${esc(p.sku)}" class="${p.sku === pvSku ? 'on' : ''}">${swatch(p)}${esc(varLabel(p))}</button>`).join('');
-  if (phSku !== pvSku || !$('phGrid').children.length) { phSku = pvSku; $('phSku').textContent = phSku; $('phMsg').textContent = ''; loadPhotos(); }
+  if (phSku !== pvSku || !$('phGrid').children.length) { phSku = pvSku; $('phSku').textContent = phSku; $('phMsg').textContent = ''; phColEdit = false; loadPhotos(); }
+  renderPhCol();
 }
+let phColEdit = false;
+function renderPhCol() {
+  const box = $('phCol'), sp = skuParts(phSku);
+  if (!sp.code || sp.combo) { box.innerHTML = sp.combo ? `<span class="muted">Combo colour = its colours together.</span>` : ''; return; }
+  if (!$('colourList').children.length) $('colourList').innerHTML = PALETTE.map(([n]) => `<option value="${esc(n)}">`).join('');
+  if (!phColEdit) {
+    box.innerHTML = `Colour: <i class="sw" style="background:${esc(sp.swatch)}"></i><b>${esc(sp.label)}</b>
+      <span class="tag">${sp.own ? (sp.own.auto ? 'auto from Hero' : 'set by you') : 'from SKU code'}</span>
+      <button type="button" class="btn sm" data-col="edit"><i class="ti ti-pencil"></i> Edit</button>`;
+    return;
+  }
+  const hex = String(sp.swatch).startsWith('#') ? sp.swatch : '#cccccc';
+  box.innerHTML = `Colour: <input type="text" id="phColName" list="colourList" value="${esc(sp.label)}" placeholder="e.g. Mint Green" maxlength="40">
+    <input type="color" id="phColHex" value="${esc(hex)}" title="Dot colour">
+    <button type="button" class="btn sm primary" data-col="save">Save</button>
+    <button type="button" class="btn sm" data-col="detect" title="Read the colour from the Hero photo again"><i class="ti ti-color-picker"></i> Detect from Hero</button>
+    ${sp.own ? `<button type="button" class="btn sm" data-col="clear" title="Go back to the name from the SKU code">Reset</button>` : ''}
+    <button type="button" class="btn sm" data-col="cancel">Cancel</button>`;
+  $('phColName').addEventListener('input', () => { const m = PALETTE.find(([n]) => n.toLowerCase() === $('phColName').value.trim().toLowerCase()); if (m && m[1].startsWith('#')) $('phColHex').value = m[1]; });
+}
+async function saveColour(sku, name, hex, auto) {
+  const r = await api('setColour', { sku, name, hex, auto });
+  if (r.kept) return false;
+  const p = products.find(x => x.sku.toUpperCase() === sku.toUpperCase());
+  if (p) { p.colour_name = r.cleared ? null : name; p.colour_hex = r.cleared ? null : hex; p.colour_auto = auto ? 1 : 0; }
+  setColourMap(); renderAll(); return true;
+}
+async function autoColour(sku, src, force) {
+  if (skuParts(sku).combo || !skuParts(sku).code) return null;
+  const own = COLOUR_OF[sku.toUpperCase()]; if (own && !own.auto && !force) return null;
+  const c = await detectColour(src); if (!c) return null;
+  await saveColour(sku, c[0], c[1], !force); return c[0];
+}
+$('phCol').addEventListener('click', async e => {
+  const b = e.target.closest('[data-col]'); if (!b) return; const a = b.dataset.col;
+  try {
+    if (a === 'edit') { phColEdit = true; renderPhCol(); $('phColName').select(); }
+    else if (a === 'cancel') { phColEdit = false; renderPhCol(); }
+    else if (a === 'save') { const n = $('phColName').value.trim(); if (!n) return toast('Type a colour name', true);
+      await saveColour(phSku, n, $('phColHex').value, false); phColEdit = false; renderPhCol(); toast('Colour saved'); }
+    else if (a === 'clear') { await saveColour(phSku, '', null, false); phColEdit = false; renderPhCol(); }
+    else if (a === 'detect') { const h = phImages.find(x => x.slot === 1); if (!h) return toast('Add the Hero photo first', true);
+      const c = await detectColour(h.url); if (!c) return toast('Could not read a colour', true);
+      $('phColName').value = c[0]; $('phColHex').value = c[1]; toast('Detected: ' + c[0] + ' — press Save to keep it'); }
+  } catch (err) { toast(err.message, true); }
+});
 $('phPick').addEventListener('click', e => { const b = e.target.closest('[data-phsku]'); if (b) go(`product/${pvFam}/photos/${b.dataset.phsku}`); });
 $('phFromAmz').addEventListener('click', e => busy(e.currentTarget, 'Copying…', async () => {
   const r = await api('amzImportPhotos', { sku: phSku });
@@ -2119,6 +2233,7 @@ async function uploadPhoto(file, slot) {
   $('phMsg').textContent = `Uploading ${slot === 10 ? 'cut-out' : slot === 1 ? 'Hero' : 'photo ' + slot}…`;
   const data = await prepPhoto(file, slot);
   await api('saveImage', { sku: phSku, slot, data });
+  if (slot === 1) { const n = await autoColour(phSku, 'data:image/jpeg;base64,' + data).catch(() => null); if (n) toast('Colour set to ' + n + ' from the Hero photo — Edit to change'); }
 }
 $('phGrid').addEventListener('click', async e => {
   const up = e.target.closest('[data-up]'), del = e.target.closest('[data-del]'), mv = e.target.closest('[data-mv]');

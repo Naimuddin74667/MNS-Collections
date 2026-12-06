@@ -27,6 +27,25 @@ const CHANNELS = ['Amazon', 'Flipkart', 'Instagram', 'WhatsApp', 'Offline', 'Dam
 const COLOURS = { GLD: 'Gold', SLV: 'Silver', RGD: 'Rose Gold', RG: 'Rose Gold', BLK: 'Black', WHT: 'White',
   OXD: 'Oxidised', GRN: 'Green', RED: 'Red', BLU: 'Blue', PNK: 'Pink', MRN: 'Maroon', MLT: 'Multi',
   LIM: 'Lime Green', LAV: 'Lavender', AQU: 'Aqua Blue', DGN: 'Dark Green' };
+// Colour name per SKU set in MNS Operations (auto-detected from the Hero photo or typed), overrides the code name above.
+// Loaded at the start of every request.
+let COLOUR_NAMES = {};
+async function loadColours(db) {
+  const { results } = await db.prepare('SELECT sku, name, hex, auto FROM colours').all();
+  COLOUR_NAMES = Object.fromEntries(results.map(r => [r.sku, r]));
+}
+//   POST ?action=setColour { sku, name, hex?, auto? }  → auto:true never replaces a colour typed by hand
+async function setColour(db, body) {
+  const sku = String(text(body.sku, 60) || '').toUpperCase(), name = text(body.name, 40), auto = body.auto ? 1 : 0;
+  const hex = /^#[0-9a-f]{6}$/i.test(String(body.hex || '')) ? body.hex : null;
+  if (!sku) return fail('sku is required');
+  if (!name) { await db.prepare('DELETE FROM colours WHERE sku = ?').bind(sku).run(); return json({ ok: true, cleared: true }); }
+  const cur = await db.prepare('SELECT auto FROM colours WHERE sku = ?').bind(sku).first();
+  if (auto && cur && !cur.auto) return json({ ok: true, kept: true });
+  await db.prepare(`INSERT INTO colours (sku, name, hex, auto) VALUES (?,?,?,?)
+    ON CONFLICT(sku) DO UPDATE SET name=excluded.name, hex=excluded.hex, auto=excluded.auto, updated_at=datetime('now')`).bind(sku, name, hex, auto).run();
+  return json({ ok: true, sku, name, hex, auto: !!auto });
+}
 // Fixed for every MNS product (imitation jewellery)
 const LISTING_DEFAULTS = { brand: 'MNS Collections', manufacturer: 'MNS Collections', country_of_origin: 'Unknown',
   hsn: '7117', gst_rate: 3, amazon_tax_code: 'A_GEN_JEWELLERY' };
@@ -99,6 +118,12 @@ async function ensureTables(db) {
       purchase_date TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS colours (
+      sku TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      hex TEXT,
+      auto INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS amz_live (
       sku TEXT PRIMARY KEY,
       asin TEXT,
@@ -238,8 +263,8 @@ async function login(db, body) {
 // ---------- authenticated actions ----------
 async function listProducts(db) {
   const { results } = await db.prepare(`
-    SELECT p.*, COALESCE(SUM(m.delta),0) AS stock
-    FROM products p LEFT JOIN movements m ON m.product_id = p.id
+    SELECT p.*, COALESCE(SUM(m.delta),0) AS stock, c.name AS colour_name, c.hex AS colour_hex, c.auto AS colour_auto
+    FROM products p LEFT JOIN movements m ON m.product_id = p.id LEFT JOIN colours c ON c.sku = UPPER(p.sku)
     GROUP BY p.id ORDER BY p.active DESC, p.sku`).all();
   return json({ ok: true, products: applyComboStock(results), channels: CHANNELS });
 }
@@ -391,7 +416,8 @@ async function logout(db, request) {
 function skuParts(sku) {
   const parts = String(sku || '').toUpperCase().split('-');
   const last = parts[parts.length - 1];
-  if (parts.length >= 3 && /^[A-Z]{2,4}$/.test(last)) return { parent: parts.slice(0, -1).join('-'), code: last, colour: COLOURS[last] || last };
+  const own = COLOUR_NAMES[parts.join('-')];
+  if (parts.length >= 3 && /^[A-Z]{2,4}$/.test(last)) return { parent: parts.slice(0, -1).join('-'), code: last, colour: (own && own.name) || COLOURS[last] || last, hex: own && own.hex };
   return { parent: String(sku || '').toUpperCase(), code: '', colour: '' };
 }
 const LISTING_STATUSES = ['draft', 'confirmed', 'pushed'];
@@ -1157,7 +1183,9 @@ async function shopCatalog(db, url, request, ctx) {
       const r = resolveListing({ ...p, cost_price: 0 }, combo ? (raw[sku] || famRaw) : famRaw);
       const colour = combo ? singles.map(s => resolveListing({ ...s, cost_price: 0 }, famRaw).colour).filter(Boolean).join(' & ') : r.colour;
       const stock = Math.max(0, p.stock);
-      return { sku, label: combo ? 'Combo' : (colour || 'One size'), colour, combo,
+      const hexes = (combo ? singles : [p]).map(s => (COLOUR_NAMES[s.sku.toUpperCase()] || {}).hex).filter(Boolean);
+      const hex = !hexes.length ? null : hexes.length === 1 ? hexes[0] : 'linear-gradient(90deg,' + hexes.map((h, i) => `${h} ${Math.round(i / hexes.length * 100)}% ${Math.round((i + 1) / hexes.length * 100)}%`).join(',') + ')';
+      return { sku, label: combo ? 'Combo' : (colour || 'One size'), colour, combo, hex,
         price: p.sell_price, mrp: p.mrp > p.sell_price ? p.mrp : null,
         stock: stock <= 0 ? 'out' : stock <= SHOP_LOW ? 'low' : 'in', left: stock > 0 && stock <= SHOP_LOW ? stock : null,
         url: 'https://www.amazon.in/dp/' + l.asin, cutout: cutOf[sku] || null, images: (imgsOf[sku] && imgsOf[sku].length ? imgsOf[sku] : [l.image]) };
@@ -1179,6 +1207,7 @@ async function shopCatalog(db, url, request, ctx) {
 export default {
   async scheduled(event, env, ctx) {
     await ensureTables(env.DB);
+    await loadColours(env.DB).catch(() => {});
     if (spMissing(env).length) return;
     ctx.waitUntil((async () => {
       await refreshAmzSnapshot(env, env.DB).catch(() => {});
@@ -1194,6 +1223,7 @@ export default {
     const db = env.DB;
     try {
       await ensureTables(db);
+      await loadColours(db);
       const imgMatch = request.method === 'GET' && url.pathname.match(/^\/img\/([^/]+)\/(\d{1,2})(?:-\d*)?\.(?:jpg|webp)$/i);
       if (imgMatch) return serveImage(db, imgMatch);
       const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
@@ -1237,6 +1267,7 @@ export default {
         case 'saveImage': return saveImage(db, body, user);
         case 'deleteImage': return deleteImage(db, body);
         case 'moveImage': return moveImage(db, body);
+        case 'setColour': return setColour(db, body);
         case 'amzOrders': return amzOrders(db);
       }
 
