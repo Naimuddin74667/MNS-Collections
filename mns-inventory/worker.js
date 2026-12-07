@@ -1007,6 +1007,7 @@ function typeAttrs(a, d, fix) {
   const len = (String(raw.size || '').match(/(\d+(?:\.\d+)?)\s*cm\s*around/i) || [])[1];
   if (len) a.item_length = [{ value: Number(len), unit: 'centimeters', marketplace_id: M }];
   a.size = TEXT('Free Size');
+  a.age_range_description = TEXT('Adult');
   if (fix.productType === 'RING') {
     // Adjustable rings: free size with an Indian size range; approx. dimensions of the whole ring
     const lo = String(raw.ring_size_min || '12'), hi = String(raw.ring_size_max || '18'), L = v => [{ value: v, language_tag: 'en_IN' }];
