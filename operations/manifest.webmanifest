@@ -15,7 +15,7 @@
     { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Label Fitter", "short_name": "Labels", "url": "/operations/label-fitter.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Label Fitter", "short_name": "Labels", "url": "/operations/label-fitter", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Sales to ship", "short_name": "To ship", "url": "/operations/#sales/toship", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

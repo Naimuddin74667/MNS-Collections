@@ -1110,7 +1110,7 @@ function setCount(k, n) { document.querySelectorAll(`[data-cnt="${k}"]`).forEach
 
 document.addEventListener('click', e => {
   const n = e.target.closest('[data-nav]');
-  if (n && n.dataset.nav === 'labels') { location.href = 'label-fitter.html'; return; }
+  if (n && n.dataset.nav === 'labels') { location.href = 'label-fitter'; return; }
   if (n) { go(n.dataset.nav); return; }
   const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); return; }
   if (e.target.closest('#moreBtn') || e.target.closest('#menuBtn')) openDrawer();

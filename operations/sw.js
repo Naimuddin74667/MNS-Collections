@@ -1,10 +1,11 @@
 // MNS Operations service worker.
+// Cloudflare Pages serves clean URLs (no .html), so the shell uses those.
 // Pages: network first (always fresh when online), cached copy when offline.
 // CDN libraries / fonts / icons: cache first, refreshed in the background.
 // API calls to the inventory Worker are never cached.
-const VERSION = 'mns-ops-v1';
+const VERSION = 'mns-ops-v2';
 const SHELL = [
-  './', './index.html', './label-fitter.html', './manifest.webmanifest',
+  './', './label-fitter', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png'
 ];
 const CDN = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'unpkg.com'];
@@ -29,10 +30,10 @@ self.addEventListener('fetch', e => {
     if (!url.pathname.startsWith('/operations/')) return;
     e.respondWith(
       fetch(req).then(res => {
-        if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
+        if (res.ok && !res.redirected) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
         return res;
       }).catch(() => caches.match(req, { ignoreSearch: true })
-        .then(hit => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
+        .then(hit => hit || (req.mode === 'navigate' ? caches.match('./') : Response.error())))
     );
     return;
   }
