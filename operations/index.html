@@ -6,6 +6,13 @@
 <meta name="robots" content="noindex, nofollow">
 <title>MNS Operations</title>
 <meta name="theme-color" content="#590D20">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MNS Ops">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <script>
 // Apply the saved theme before the page draws: light | dark | system
 (function () {
@@ -393,6 +400,7 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
         <div class="sresults hidden" id="gResults"></div>
       </div>
       <div class="spacer"></div>
+      <button class="btn qa hidden" id="installBtn" title="Install MNS Ops as an app"><i class="ti ti-download"></i><span>Install app</span></button>
       <button class="btn ghost" id="themeBtn" aria-label="Switch light or dark theme" title="Switch light / dark"><i class="ti ti-moon"></i></button>
       <button class="btn qa" id="qaSale" title="Record a sale"><i class="ti ti-shopping-bag-minus"></i><span>Sale</span></button>
       <button class="btn primary qa" id="qaBuy" title="Record a purchase"><i class="ti ti-package-import"></i><span>Purchase</span></button>
@@ -1086,7 +1094,7 @@ $('logoutBtn').addEventListener('click', async () => {
 // ===================== APP SHELL & NAVIGATION =====================
 const NAV = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'],
   ['sales', 'ti-receipt', 'Sales'], ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'],
-  ['pricing', 'ti-calculator', 'Pricing'], ['settings', 'ti-settings', 'Settings']];
+  ['pricing', 'ti-calculator', 'Pricing'], ['labels', 'ti-printer', 'Label Fitter'], ['settings', 'ti-settings', 'Settings']];
 const BOTTOM = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'], ['sales', 'ti-receipt', 'Sales']];
 const VIEWS = ['home', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'pricing', 'settings'];
 
@@ -1101,7 +1109,9 @@ function renderNav() {
 function setCount(k, n) { document.querySelectorAll(`[data-cnt="${k}"]`).forEach(b => { b.textContent = n; b.classList.toggle('hidden', !n); }); }
 
 document.addEventListener('click', e => {
-  const n = e.target.closest('[data-nav]'); if (n) { go(n.dataset.nav); return; }
+  const n = e.target.closest('[data-nav]');
+  if (n && n.dataset.nav === 'labels') { location.href = 'label-fitter.html'; return; }
+  if (n) { go(n.dataset.nav); return; }
   const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); go(g.dataset.go); return; }
   if (e.target.closest('#moreBtn') || e.target.closest('#menuBtn')) openDrawer();
 });
@@ -2549,6 +2559,16 @@ boot();
 <script>
 // Stop mouse-wheel from changing a focused number field (typing only)
 document.addEventListener('wheel',e=>{const a=document.activeElement;if(a&&a.type==='number'&&e.target===a)a.blur();},{passive:true});
+// ===================== INSTALLABLE APP (PWA) =====================
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.getElementById('installBtn').classList.remove('hidden'); });
+window.addEventListener('appinstalled', () => { installEvt = null; document.getElementById('installBtn').classList.add('hidden'); });
+document.getElementById('installBtn').addEventListener('click', async () => {
+  if (!installEvt) return;
+  installEvt.prompt(); await installEvt.userChoice.catch(() => {});
+  installEvt = null; document.getElementById('installBtn').classList.add('hidden');
+});
 </script>
 </body>
 </html>

@@ -1,0 +1,21 @@
+{
+  "id": "/operations/",
+  "name": "MNS Operations",
+  "short_name": "MNS Ops",
+  "description": "MNS Collections inventory, sales and shipping labels.",
+  "start_url": "/operations/",
+  "scope": "/operations/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFF8F2",
+  "theme_color": "#590D20",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Label Fitter", "short_name": "Labels", "url": "/operations/label-fitter.html", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Sales to ship", "short_name": "To ship", "url": "/operations/#sales/toship", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

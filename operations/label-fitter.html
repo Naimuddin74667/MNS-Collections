@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#590D20">
+<title>Label Fitter · MNS Ops</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-64.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+  :root{--maroon:#590D20;--maroon-d:#7A1530;--gold:#F5B8C5;--gold-l:#FCEEF1;--bg:#FFF8F2;--ink:#2A1216;--muted:#7D5F64;--line:#EBD9DC}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Jost","Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--maroon);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px;border-bottom:3px solid var(--gold)}
+  header h1{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;margin:0;font-weight:700;letter-spacing:.5px}
+  header a.back{color:#fff;text-decoration:none;font-size:22px;line-height:1;padding:2px 6px;border-radius:6px}
+  header a.back:hover{background:rgba(255,255,255,.12)}
+  @media(max-width:600px){header span{display:none}}
+  header span{color:var(--gold-l);font-size:13px}
+  main{max-width:1200px;margin:0 auto;padding:18px;display:grid;grid-template-columns:340px 1fr;gap:18px}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--maroon);text-transform:uppercase;letter-spacing:.04em}
+  .drop{border:2px dashed var(--gold);border-radius:10px;padding:22px;text-align:center;cursor:pointer;background:#fffdf7}
+  .drop.over{background:var(--gold-l)}
+  .drop b{color:var(--maroon)}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;font-size:13px}
+  .row input[type=number]{width:80px;padding:5px 6px;border:1px solid var(--line);border-radius:6px;font-size:13px}
+  .slots{display:grid;grid-template-columns:1fr 1fr;gap:6px;width:110px}
+  .slots button{height:44px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer;font-weight:600;color:var(--muted)}
+  .slots button.on{background:var(--maroon);color:#fff;border-color:var(--maroon)}
+  .btn{display:block;width:100%;padding:11px;border:0;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;margin-top:8px}
+  .btn.primary{background:var(--maroon);color:#fff}.btn.primary:hover{background:var(--maroon-d)}
+  .btn.ghost{background:#fff;color:var(--maroon);border:1px solid var(--maroon)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  details summary{cursor:pointer;font-size:13px;color:var(--maroon);font-weight:600;margin-top:6px}
+  .hint{font-size:12px;color:var(--muted);line-height:1.45}
+  .hint b{color:var(--ink)}
+  .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+  .pg{border:2px solid var(--line);border-radius:8px;padding:6px;background:#fff;cursor:pointer;position:relative;text-align:center}
+  .pg.sel{border-color:var(--maroon);box-shadow:0 0 0 2px var(--gold-l)}
+  .pg canvas{width:100%;height:auto;display:block;border:1px solid #eee}
+  .pg .tag{position:absolute;top:8px;left:8px;font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;color:#fff}
+  .tag.label{background:var(--maroon)}.tag.invoice{background:#4a6b8a}.tag.other{background:#888}
+  .pg .cap{font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pg .chk{position:absolute;top:8px;right:8px;width:20px;height:20px;border-radius:50%;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff}
+  .pg.sel .chk{background:var(--maroon);border-color:var(--maroon)}
+  #preview{display:flex;flex-wrap:wrap;gap:12px}
+  #preview canvas{border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.08);background:#fff;max-width:100%}
+  .stat{font-size:13px;margin:4px 0}.stat b{color:var(--maroon)}
+  .warn{background:#fff4e5;border:1px solid #f0c27a;color:#7a4b00;padding:8px 10px;border-radius:6px;font-size:12px;margin-top:8px}
+  .empty{color:var(--muted);font-size:13px;text-align:center;padding:30px}
+</style>
+</head>
+<body>
+<header><a class="back" href="./" title="Back to MNS Ops">←</a><h1>Label Fitter</h1><span>Amazon / Flipkart labels → A4 4-up sticker sheet (99 × 139 mm)</span></header>
+<main>
+  <section>
+    <div class="card">
+      <h2>1 · Upload</h2>
+      <div class="drop" id="drop"><b>Drop label PDFs here</b><br><span class="hint">or click to choose · multiple files OK</span></div>
+      <input type="file" id="file" accept="application/pdf" multiple hidden>
+      <div class="stat" id="fileStat"></div>
+    </div>
+
+    <div class="card">
+      <h2>2 · Sheet</h2>
+      <div class="row"><span>Start at slot<br><span class="hint">for a part-used sheet</span></span>
+        <div class="slots" id="slots"><button data-s="0" class="on">1</button><button data-s="1">2</button><button data-s="2">3</button><button data-s="3">4</button></div></div>
+      <div class="row"><span>Safe margin inside cutout (mm)</span><input type="number" id="safe" step="0.5" min="1" max="10"></div>
+      <div class="row"><span>Nudge right → (mm)</span><input type="number" id="offX" step="0.5"></div>
+      <div class="row"><span>Nudge down ↓ (mm)</span><input type="number" id="offY" step="0.5"></div>
+      <details>
+        <summary>Sheet geometry (advanced)</summary>
+        <div class="row"><span>Label width (mm)</span><input type="number" id="lw" step="0.5"></div>
+        <div class="row"><span>Label height (mm)</span><input type="number" id="lh" step="0.5"></div>
+        <div class="row"><span>Left page margin (mm)</span><input type="number" id="ml" step="0.5"></div>
+        <div class="row"><span>Top page margin (mm)</span><input type="number" id="mt" step="0.5"></div>
+        <div class="row"><span>Gap between columns (mm)</span><input type="number" id="gx" step="0.5"></div>
+        <div class="row"><span>Gap between rows (mm)</span><input type="number" id="gy" step="0.5"></div>
+        <button class="btn ghost" id="resetGeo" style="margin-top:6px">Reset to defaults</button>
+      </details>
+      <button class="btn ghost" id="testBtn">Download test page (outlines only)</button>
+      <p class="hint">Print the test page on <b>plain paper</b> at <b>100% / Actual size</b>. Hold it over a label sheet against light. If the boxes are off, adjust Nudge and print again. Settings are saved on this device.</p>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>3 · Pages <span class="hint" style="text-transform:none;letter-spacing:0">— tap to include / exclude</span></h2>
+      <div id="pages" class="pages"><div class="empty">No PDF loaded yet.</div></div>
+    </div>
+    <div class="card">
+      <h2>4 · Output</h2>
+      <div class="stat" id="outStat">—</div>
+      <div id="warns"></div>
+      <button class="btn primary" id="dlBtn" disabled>Download label sheet PDF</button>
+      <button class="btn ghost" id="invBtn" disabled>Download invoices (plain A4)</button>
+      <p class="hint">Print at <b>100% / Actual size</b> — turn off “Fit to page”. Paper: A4.</p>
+      <div id="preview"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const { PDFDocument, rgb, degrees } = PDFLib;
+const MM = 72 / 25.4, A4W = 595.28, A4H = 841.89;
+const DEF = { lw: 99, lh: 139, ml: 4, mt: 7, gx: 4, gy: 5, safe: 3, offX: 0, offY: 0 };
+const KEY = 'mns-label-fitter-v1';
+let cfg = { ...DEF };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+let startSlot = 0;
+const files = [];   // {name, bytes}
+const pages = [];   // {f, i, type, sel, bbox:[l,b,r,t], cap}
+
+const $ = id => document.getElementById(id);
+const fields = ['lw','lh','ml','mt','gx','gy','safe','offX','offY'];
+function loadFields(){ fields.forEach(k => $(k).value = cfg[k]); }
+function saveCfg(){ try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} }
+fields.forEach(k => $(k).addEventListener('input', () => { const v = parseFloat($(k).value); if (!isNaN(v)) { cfg[k] = v; saveCfg(); schedule(); } }));
+$('resetGeo').onclick = () => { ['lw','lh','ml','mt','gx','gy'].forEach(k => cfg[k] = DEF[k]); loadFields(); saveCfg(); schedule(); };
+loadFields();
+
+$('slots').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+  startSlot = +b.dataset.s; [...$('slots').children].forEach(x => x.classList.toggle('on', x === b)); schedule(); };
+
+// ---------- upload ----------
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+$('file').onchange = e => handle([...e.target.files]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); handle([...e.dataTransfer.files].filter(f => /pdf$/i.test(f.name) || f.type === 'application/pdf')); };
+
+async function handle(list){
+  if (!list.length) return;
+  if (!files.length) $('pages').innerHTML = '';
+  for (const f of list) {
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const fi = files.push({ name: f.name, bytes }) - 1;
+    const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const txt = (await page.getTextContent()).items.map(t => t.str).join(' ');
+      let type = 'other';
+      if (/\bAWB\b|Ship\s*To|Tracking|Courier|Shipping\s*Label/i.test(txt)) type = 'label';
+      if (/Tax\s*Invoice|Bill\s*of\s*Supply|Cash\s*Memo/i.test(txt) && !/\bAWB\b/i.test(txt)) type = 'invoice';
+      if (type === 'other' && txt.replace(/\s/g, '').length < 30) type = 'label'; // Amazon Easy Ship labels are a single image, no text
+      const { bbox, canvas } = await analyse(page);
+      const awb = (txt.match(/AWB\s*([0-9A-Z]{8,})/i) || [])[1];
+      const p = { f: fi, i: i - 1, type, sel: type !== 'invoice', bbox, cap: awb ? 'AWB ' + awb : f.name + ' p' + i };
+      pages.push(p); addThumb(p, canvas);
+    }
+  }
+  $('fileStat').textContent = files.length + ' file(s), ' + pages.length + ' page(s)';
+  $('invBtn').disabled = !pages.some(p => p.type === 'invoice');
+  schedule();
+}
+
+// render page, find ink bounding box (in PDF points), return thumbnail
+async function analyse(page){
+  const vp1 = page.getViewport({ scale: 1 });
+  const s = Math.min(2, 1400 / Math.max(vp1.width, vp1.height));
+  const vp = page.getViewport({ scale: s });
+  const c = document.createElement('canvas'); c.width = Math.ceil(vp.width); c.height = Math.ceil(vp.height);
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  const d = ctx.getImageData(0, 0, c.width, c.height).data;
+  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+    const k = (y * c.width + x) * 4;
+    if (d[k] < 215 || d[k+1] < 215 || d[k+2] < 215) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const view = page.view; // [x0,y0,x1,y1] of page box
+  let bbox;
+  if (x1 < 0) bbox = [view[0], view[1], view[2], view[3]];
+  else {
+    // map canvas pixels back to PDF user space (handles page rotation via viewport)
+    const a = vp.convertToPdfPoint(x0, y0), b = vp.convertToPdfPoint(x1 + 1, y1 + 1);
+    const pad = 2;
+    bbox = [Math.max(view[0], Math.min(a[0], b[0]) - pad), Math.max(view[1], Math.min(a[1], b[1]) - pad),
+            Math.min(view[2], Math.max(a[0], b[0]) + pad), Math.min(view[3], Math.max(a[1], b[1]) + pad)];
+  }
+  const t = document.createElement('canvas'); const ts = 260 / c.width;
+  t.width = 260; t.height = Math.round(c.height * ts); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  return { bbox, canvas: t, rot: page.rotate };
+}
+
+function addThumb(p, canvas){
+  const el = document.createElement('div');
+  el.className = 'pg' + (p.sel ? ' sel' : '');
+  el.innerHTML = `<span class="tag ${p.type}">${p.type.toUpperCase()}</span><span class="chk">✓</span>`;
+  el.prepend(canvas);
+  const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = p.cap; el.appendChild(cap);
+  el.onclick = () => { p.sel = !p.sel; el.classList.toggle('sel', p.sel); schedule(); };
+  $('pages').appendChild(el);
+}
+
+// ---------- geometry ----------
+function slotBox(slot){ // returns cutout rect in PDF points {x,y,w,h} (y = bottom)
+  const col = slot % 2, row = Math.floor(slot / 2);
+  const leftMM = cfg.ml + col * (cfg.lw + cfg.gx) + cfg.offX;
+  const topMM  = cfg.mt + row * (cfg.lh + cfg.gy) + cfg.offY;
+  return { x: leftMM * MM, y: A4H - (topMM + cfg.lh) * MM, w: cfg.lw * MM, h: cfg.lh * MM };
+}
+function geoWarnings(){
+  const w = [];
+  const right = cfg.ml + 2 * cfg.lw + cfg.gx + cfg.offX, bottom = cfg.mt + 2 * cfg.lh + cfg.gy + cfg.offY;
+  if (right > 210 || cfg.ml + cfg.offX < 0) w.push('Labels run off the page horizontally — check margins / nudge.');
+  if (bottom > 297 || cfg.mt + cfg.offY < 0) w.push('Labels run off the page vertically — check margins / nudge.');
+  if (cfg.safe < 2) w.push('Safe margin under 2 mm — print may touch the cutout edge.');
+  return w;
+}
+
+// ---------- build ----------
+async function build(test = false){
+  const out = await PDFDocument.create();
+  const chosen = pages.filter(p => p.sel);
+  const srcDocs = {};
+  const safe = cfg.safe * MM;
+  if (test) {
+    const pg = out.addPage([A4W, A4H]);
+    for (let s = 0; s < 4; s++) {
+      const b = slotBox(s);
+      pg.drawRectangle({ x: b.x, y: b.y, width: b.w, height: b.h, borderColor: rgb(0,0,0), borderWidth: 0.6 });
+      pg.drawRectangle({ x: b.x + safe, y: b.y + safe, width: b.w - 2*safe, height: b.h - 2*safe, borderColor: rgb(.7,.1,.2), borderWidth: 0.5, borderDashArray: [3,3] });
+      const cx = b.x + b.w/2, cy = b.y + b.h/2;
+      pg.drawLine({ start:{x:cx-10,y:cy}, end:{x:cx+10,y:cy}, thickness:.5 });
+      pg.drawLine({ start:{x:cx,y:cy-10}, end:{x:cx,y:cy+10}, thickness:.5 });
+      pg.drawText('Slot ' + (s+1), { x: b.x + safe + 4, y: b.y + b.h - safe - 14, size: 10 });
+    }
+    pg.drawText('MNS Label Fitter test page - print at 100% / Actual size on plain A4. Solid = cutout, dashed = safe print area.', { x: 20, y: 8, size: 7 });
+    return out;
+  }
+  let slot = startSlot, pg = null;
+  for (const p of chosen) {
+    if (!srcDocs[p.f]) srcDocs[p.f] = await PDFDocument.load(files[p.f].bytes, { ignoreEncryption: true });
+    const srcPage = srcDocs[p.f].getPage(p.i);
+    const [l, b, r, t] = p.bbox;
+    const emb = await out.embedPage(srcPage, { left: l, bottom: b, right: r, top: t });
+    if (!pg || slot > 3) { pg = out.addPage([A4W, A4H]); if (slot > 3) slot = 0; }
+    const box = slotBox(slot);
+    const bx = box.x + safe, by = box.y + safe, bw = box.w - 2*safe, bh = box.h - 2*safe;
+    const ew = emb.width, eh = emb.height;
+    const sUp = Math.min(bw / ew, bh / eh), sRot = Math.min(bw / eh, bh / ew);
+    const rotate = sRot > sUp * 1.05;   // landscape label → turn it
+    let sc = rotate ? sRot : sUp;
+    if (rotate) {
+      const w = eh * sc, h = ew * sc; // footprint
+      const L = bx + (bw - w)/2, B = by + (bh - h)/2;
+      pg.drawPage(emb, { x: L + w, y: B, xScale: sc, yScale: sc, rotate: degrees(90) });
+    } else {
+      const w = ew * sc, h = eh * sc;
+      pg.drawPage(emb, { x: bx + (bw - w)/2, y: by + (bh - h)/2, xScale: sc, yScale: sc });
+    }
+    slot++;
+  }
+  return out;
+}
+
+let timer = null, lastBytes = null;
+function schedule(){ clearTimeout(timer); timer = setTimeout(refresh, 150); }
+async function refresh(){
+  const chosen = pages.filter(p => p.sel);
+  const w = geoWarnings();
+  if (chosen.some(p => p.type === 'invoice')) w.push('An invoice page is selected — it will be shrunk onto a sticker. Usually you want invoices on plain paper (use the button below).');
+  $('warns').innerHTML = w.map(x => `<div class="warn">${x}</div>`).join('');
+  $('dlBtn').disabled = !chosen.length;
+  if (!chosen.length) { $('outStat').textContent = pages.length ? 'No pages selected.' : '—'; $('preview').innerHTML = ''; lastBytes = null; return; }
+  const sheets = Math.ceil((startSlot + chosen.length) / 4);
+  const free = sheets * 4 - startSlot - chosen.length;
+  $('outStat').innerHTML = `<b>${chosen.length}</b> label(s) → <b>${sheets}</b> sheet(s), starting at slot ${startSlot+1}. Left over on last sheet: <b>${free}</b>.`;
+  const doc = await build(false);
+  lastBytes = await doc.save();
+  await renderPreview(lastBytes);
+}
+async function renderPreview(bytes){
+  const pv = $('preview'); pv.innerHTML = '';
+  const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  for (let i = 1; i <= Math.min(doc.numPages, 6); i++) {
+    const page = await doc.getPage(i);
+    const vp = page.getViewport({ scale: 0.55 });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+    const ctx = c.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    // overlay cutouts for preview only (not in PDF)
+    ctx.save(); ctx.strokeStyle = 'rgba(184,71,91,.85)'; ctx.lineWidth = 1; ctx.setLineDash([4,3]);
+    const k = vp.scale;
+    for (let s = 0; s < 4; s++) { const b = slotBox(s); ctx.strokeRect(b.x*k, (A4H - b.y - b.h)*k, b.w*k, b.h*k); }
+    ctx.restore();
+    pv.appendChild(c);
+  }
+}
+
+function download(bytes, name){
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+const stamp = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+$('dlBtn').onclick = async () => { if (!lastBytes) { const d = await build(false); lastBytes = await d.save(); } download(lastBytes, 'Labels ' + stamp() + '.pdf'); };
+$('testBtn').onclick = async () => { const d = await build(true); download(await d.save(), 'Label sheet test page.pdf'); };
+$('invBtn').onclick = async () => {
+  const out = await PDFDocument.create(); const src = {};
+  for (const p of pages.filter(p => p.type === 'invoice')) {
+    if (!src[p.f]) src[p.f] = await PDFDocument.load(files[p.f].bytes, { ignoreEncryption: true });
+    const [cp] = await out.copyPages(src[p.f], [p.i]); out.addPage(cp);
+  }
+  download(await out.save(), 'Invoices ' + stamp() + '.pdf');
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
