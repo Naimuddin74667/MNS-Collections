@@ -3,7 +3,7 @@
 // Pages: network first (always fresh when online), cached copy when offline.
 // CDN libraries / fonts / icons: cache first, refreshed in the background.
 // API calls to the inventory Worker are never cached.
-const VERSION = 'mns-ops-v2';
+const VERSION = 'mns-ops-v3';
 const SHELL = [
   './', './label-fitter', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png'

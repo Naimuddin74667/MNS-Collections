@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>MNS Operations</title>
 <meta name="theme-color" content="#590D20">
@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="MNS Ops">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>
 // Apply the saved theme before the page draws: light | dark | system
 (function () {
@@ -363,6 +363,69 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .pr-tag .k,.pr-trio span{color:#F9DCE3}
 .pr-apply .btn{background:#fff;border-color:#fff;color:#590D20}
 .pr-tag::before{background:var(--bg);box-shadow:inset 0 0 0 3px var(--blush)}
+
+/* ===================== FIT EVERY SCREEN =====================
+   Phones (≤700), tablets (701–1100), desktops. Nothing may push the page sideways. */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.app,#loginView{overflow-x:clip}                       /* last-resort guard; clip keeps the sticky top bar working */
+.app>div,main,.panel,.stack,.kpi,.todo-i,.card{min-width:0}
+.top .search{min-width:0}
+/* long unbroken text (links, SKUs, Amazon messages) wraps instead of widening the page */
+.todo-i .tx,.todo-i .tx b,.todo-i .tx small,.card .name,.pv-head h1,.pv-head .meta,.page-h h1,.az-iss,.az-info,.modal,.msg,.hint{overflow-wrap:anywhere}
+.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.row3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(auto-fill,minmax(min(240px,100%),1fr))}
+.mini-grid{grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr))}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+.panel table{min-width:0}
+img,canvas,video,svg{max-width:100%}
+
+/* big desktops: keep content centred and readable */
+@media (min-width:1600px){main{margin:0 auto}}
+
+/* tablets */
+@media (max-width:1100px){
+  .panels,.panels.w21{grid-template-columns:minmax(0,1fr)}
+  .pv-head .tx{min-width:min(200px,100%)}
+}
+@media (max-width:900px){.pr-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* phones */
+@media (max-width:700px){
+  .row3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  input,select,textarea{font-size:16px}                /* stops iPhone zooming in when a field is tapped */
+  .top{gap:6px;padding-top:max(8px,env(safe-area-inset-top))}
+  .top .btn{padding:7px 10px}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .kpi{padding:10px 12px}.kpi .v{font-size:20px}
+  .panel{padding:14px 12px}
+  .todo-i{padding:10px;gap:10px;flex-wrap:wrap}
+  .todo-i .tx{flex:1 1 160px}
+  .todo-i>.btn,.todo-i>button{margin-left:auto}
+  .bars .b small{font-size:9px}
+  .page-h{gap:8px}
+  .page-h .btn{flex:0 1 auto}
+  .modal-bg{padding:8px;align-items:end}
+  .modal{padding:18px 14px;max-height:90vh;border-radius:16px 16px 12px 12px}
+  .modal .foot{flex-wrap:wrap}
+  .pr-tag{padding:18px 14px 16px 40px}
+  .pr-tag::before{left:13px}
+  .pr-big{font-size:clamp(40px,13vw,64px)}
+  .pr-trio{gap:6px}.pr-trio b{font-size:18px}
+  #bottomNav button{min-width:0}
+  .pr-tbl td{white-space:normal}
+  .pr-tbl td.n{white-space:nowrap;padding-left:8px}
+  .pr-lr{grid-template-columns:48px minmax(0,1fr) 64px;gap:8px}
+}
+@media (max-width:380px){
+  .row,.row3{grid-template-columns:minmax(0,1fr)}
+  .top .search input{padding-left:30px}
+  .kpi .v{font-size:18px}
+}
+/* installed app (PWA) on phones with a notch / gesture bar */
+@media (display-mode:standalone){
+  #bottomNav{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+}
 </style>
 </head>
 <body>
