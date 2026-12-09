@@ -335,7 +335,29 @@ footer .logo svg{height:150px}
 .fab svg{width:28px;height:28px}
 .skel{background:linear-gradient(90deg,var(--blush-2),var(--ivory),var(--blush-2));background-size:200% 100%;animation:sk 1.2s infinite}
 @keyframes sk{to{background-position:-200% 0}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}}
+/* ===== motion: combo cards (round 1) ===== */
+.pc.mv{opacity:0;transform:translateY(28px);transition:opacity .7s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
+.pc.mv.in{opacity:1;transform:none}
+.pc.mv .tile .flat,.pc.mv .cut,.gal-main.mvp img{animation:mnsSway 5.5s ease-in-out infinite;animation-delay:var(--sd,0s);animation-play-state:paused}
+.pc.mv.on .tile .flat,.pc.mv.on .cut,.gal-main.mvp img{animation-play-state:running}
+.gal-main.mvp.zoom img{animation:none}
+@keyframes mnsSway{0%,100%{rotate:-1.4deg;translate:0 0}50%{rotate:1.4deg;translate:0 -5px}}
+.pc.mv .tile .flat{transition:opacity .8s ease}
+.pc.mv .cut{transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .8s ease,filter .5s}
+.pc .p-img .cut.gone,.pc .tile .flat.gone{opacity:0!important}
+.shine{position:absolute;inset:0;pointer-events:none;z-index:4;overflow:hidden;border-radius:var(--r);mix-blend-mode:overlay}
+.gal-main .shine{border-radius:22px}
+.shine::before{content:"";position:absolute;top:-25%;bottom:-25%;left:0;width:40%;background:linear-gradient(100deg,transparent 15%,rgba(255,240,205,.9) 50%,transparent 85%);transform:translateX(-170%) skewX(-18deg);animation:mnsShine 5s ease-in-out infinite;animation-delay:var(--sh,0s);animation-play-state:paused}
+.pc.mv.on .shine::before,.gal-main.mvp .shine::before{animation-play-state:running}
+@keyframes mnsShine{0%,60%{transform:translateX(-170%) skewX(-18deg)}100%{transform:translateX(340%) skewX(-18deg)}}
+.spk{position:absolute;width:15px;height:15px;z-index:5;pointer-events:none;opacity:0;transform:scale(0);
+  background:radial-gradient(circle,#FFF7DC 0 16%,#E8C25A 42%,#C9952B 62%,transparent 72%);
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
+.spk.s1{top:20%;left:14%}.spk.s2{top:12%;right:18%;width:11px;height:11px}.spk.s3{bottom:30%;right:10%}.spk.s4{bottom:22%;left:22%;width:10px;height:10px}
+.pc.mv:hover .spk,.pc.mv.pop .spk{animation:mnsTw 1.8s ease-in-out infinite}
+.spk.s2{animation-delay:.45s!important}.spk.s3{animation-delay:.9s!important}.spk.s4{animation-delay:1.35s!important}
+@keyframes mnsTw{0%,100%{transform:scale(0) rotate(0);opacity:0}45%{transform:scale(1) rotate(45deg);opacity:1}75%{transform:scale(.35) rotate(80deg);opacity:.5}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}.pc.mv{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -584,14 +606,22 @@ const stockOf = p => { const ins = p.variants.filter(v => v.stock !== "out"); if
 const imgsOf = p => [...new Set(p.variants.flatMap(v => v.images || []))];
 const minVar = p => p.variants.slice().sort((a, b) => a.price - b.price)[0];
 
+// combo card slideshow: the pair photo first, then each colour on its own
+function comboFrames(p, c, first) {
+  const f = [{ i: first, c: c.cutout || "" }], add = (i, cc) => { if (i && !f.some(x => x.i === i)) f.push({ i, c: cc || "" }); };
+  (c.images || []).slice(1).forEach(u => add(u));
+  p.variants.filter(v => !v.combo).forEach(v => add((v.images || [])[0], v.cutout));
+  return f.slice(0, 6);
+}
 function card(p, only) {
   const v = only || minVar(p), st = only ? { s: only.stock, left: only.left } : stockOf(p), imgs = only && only.images.length ? only.images : imgsOf(p);
   const multiPrice = !only && new Set(p.variants.map(x => x.price)).size > 1;
   const off = v.mrp ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const badge = st.s === "out" ? `<span class="badge out">Sold out</span>` : st.s === "low" ? `<span class="badge low">Only ${st.left} left</span>` : p.isNew ? `<span class="badge">New</span>` : "";
-  return `<a class="pc" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
-    <div class="p-img"${(only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout) ? ` data-ready="${esc(only ? only.cutout : p.variants.find(x => x.cutout).cutout)}"` : imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
-      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true"></div>
+  const isCombo = !!(only && only.combo), frames = isCombo && imgs[0] ? comboFrames(p, only, imgs[0]) : [];
+  return `<a class="pc${isCombo ? " mv" : ""}" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
+    <div class="p-img"${frames.length > 1 ? ` data-frames="${esc(JSON.stringify(frames))}"` : ""}${(only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout) ? ` data-ready="${esc(only ? only.cutout : p.variants.find(x => x.cutout).cutout)}"` : imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
+      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true">${isCombo ? `<i class="shine"></i><b class="spk s1"></b><b class="spk s2"></b><b class="spk s3"></b><b class="spk s4"></b>` : ""}</div>
     <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
     <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
     ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map(x => `<i title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
@@ -742,7 +772,8 @@ function wireProduct() {
     const v = p.variants[pv.v], imgs = v.images || [];
     pv.img = Math.min(pv.img, Math.max(0, imgs.length - 1));
     $("galMain").classList.remove("zoom");
-    $("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[pv.img])}" alt="${esc(p.name + " – " + v.label)}">` : `<span class="ph">${GEM}</span>`;
+    $("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[pv.img])}" alt="${esc(p.name + " – " + v.label)}">${v.combo ? `<i class="shine"></i>` : ""}` : `<span class="ph">${GEM}</span>`;
+    $("galMain").classList.toggle("mvp", !!(v.combo && imgs.length));
     $("thumbs").innerHTML = imgs.length > 1 ? imgs.map((u, i) => `<button type="button" data-th="${i}" aria-pressed="${i === pv.img}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("") : "";
     const price = `<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${Math.round((1 - v.price / v.mrp) * 100)}% off</span>` : ""}`;
     $("pdPrice").innerHTML = price; $("stPrice").innerHTML = price;
@@ -942,9 +973,44 @@ const cutIO = "IntersectionObserver" in window ? new IntersectionObserver(es => 
 const canHover = matchMedia("(hover: hover)").matches;
 // phones: the piece pops up while its card is in the middle of the screen
 const popIO = !canHover && "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => en.target.classList.toggle("pop", en.isIntersecting)), { rootMargin: "-35% 0px -35% 0px" }) : null;
-new MutationObserver(() => document.querySelectorAll(".p-img[data-cut]:not([data-seen]),.p-img[data-ready]:not([data-seen])").forEach(b => {
+new MutationObserver(() => { document.querySelectorAll(".p-img[data-cut]:not([data-seen]),.p-img[data-ready]:not([data-seen])").forEach(b => {
   b.dataset.seen = 1; cutIO ? cutIO.observe(b) : applyCut(b); if (popIO) popIO.observe(b.closest(".pc"));
-})).observe(document.body, { childList: true, subtree: true });
+}); watchMotion(); }).observe(document.body, { childList: true, subtree: true });
+
+/* ===== motion: combo cards ===== */
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// cards rise in one after another; only cards on screen animate (saves battery)
+const mvIO = !RM && "IntersectionObserver" in window ? new IntersectionObserver(es => { let k = 0; es.forEach(en => { const c = en.target;
+  if (en.isIntersecting) { if (!c.classList.contains("in")) { c.style.transitionDelay = (k++ * 90) + "ms"; c.classList.add("in"); setTimeout(() => { c.style.transitionDelay = ""; }, 1400); } c.classList.add("on"); }
+  else c.classList.remove("on"); }); }, { rootMargin: "0px 0px -6% 0px" }) : null;
+function watchMotion() {
+  document.querySelectorAll(".pc.mv:not([data-mv])").forEach(c => { c.dataset.mv = 1;
+    c.style.setProperty("--sd", -(Math.random() * 5.5).toFixed(2) + "s"); c.style.setProperty("--sh", (Math.random() * 3).toFixed(2) + "s");
+    mvIO ? mvIO.observe(c) : c.classList.add("in", "on"); });
+}
+// fade the card photo through the pair and each colour
+function swapFrame(box) {
+  if (box._busy) return; let fr; try { fr = box._fr || (box._fr = JSON.parse(box.dataset.frames)); } catch (e) { return; }
+  if (fr.length < 2) return;
+  const n = ((box._fi || 0) + 1) % fr.length, f = fr[n]; box._busy = 1;
+  const done = () => { box._fi = n; box._busy = 0; };
+  const fade = (sel, src) => {
+    const old = box.querySelector(sel + ":not(.gone)"); if (!old) return done();
+    const nu = old.cloneNode(); nu.classList.add("gone"); nu.removeAttribute("loading");
+    nu.onload = () => requestAnimationFrame(() => { nu.classList.remove("gone"); old.classList.add("gone"); setTimeout(() => old.remove(), 900); done(); });
+    nu.onerror = () => { nu.remove(); done(); };
+    nu.src = src; old.after(nu);
+  };
+  if (box.classList.contains("cutready")) (f.c ? Promise.resolve(f.c) : cutout(f.i)).then(src => fade(".cut", src)).catch(done);
+  else fade(".flat", f.i);
+}
+if (!RM) setInterval(() => {
+  if (document.hidden) return; const t = Date.now();
+  document.querySelectorAll(".pc.mv.on .p-img[data-frames]").forEach(b => {
+    if (!b._next) { b._next = t + 2000 + Math.random() * 1800; return; }
+    if (t >= b._next) { b._next = t + 3400; swapFrame(b); }
+  });
+}, 400);
 
 /* ===== interactions ===== */
 document.addEventListener("click", e => {
