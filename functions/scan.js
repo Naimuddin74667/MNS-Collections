@@ -15,8 +15,10 @@
  * Anything missing or invalid falls back to the coming-soon page, never an error.
  */
 const CONFIG = {
-  SCAN_MODE: "coming_soon",
-  SCAN_AMAZON_URL: "",
+  SCAN_MODE: "amazon",
+  // Seller storefront: every MNS Collections listing on Amazon.in.
+  // Swap for the Brand Store URL once Brand Registry is done.
+  SCAN_AMAZON_URL: "https://www.amazon.in/s?me=A3QH79GM89ATJ9&marketplaceID=A21TJRUUN4KGV",
   SCAN_WEBSITE_URL: "",
 };
 
