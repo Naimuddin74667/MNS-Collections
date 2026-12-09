@@ -613,15 +613,27 @@ function comboFrames(p, c, first) {
   p.variants.filter(v => !v.combo).forEach(v => add((v.images || [])[0], v.cutout));
   return f.slice(0, 6);
 }
+// product card / page slideshow: combo photo first, then each colour (v = variant index)
+function productFrames(p) {
+  const f = [], add = (i, c, v) => { if (i && !f.some(x => x.i === i)) f.push({ i, c: c || "", v }); };
+  const ci = p.variants.findIndex(v => v.combo && (v.images || []).length);
+  if (ci >= 0) add(p.variants[ci].images[0], p.variants[ci].cutout, ci);
+  p.variants.forEach((v, k) => { if (!v.combo) add((v.images || [])[0], v.cutout, k); });
+  return f.slice(0, 6);
+}
 function card(p, only) {
   const v = only || minVar(p), st = only ? { s: only.stock, left: only.left } : stockOf(p), imgs = only && only.images.length ? only.images : imgsOf(p);
   const multiPrice = !only && new Set(p.variants.map(x => x.price)).size > 1;
   const off = v.mrp ? Math.round((1 - v.price / v.mrp) * 100) : 0;
   const badge = st.s === "out" ? `<span class="badge out">Sold out</span>` : st.s === "low" ? `<span class="badge low">Only ${st.left} left</span>` : p.isNew ? `<span class="badge">New</span>` : "";
-  const isCombo = !!(only && only.combo), frames = isCombo && imgs[0] ? comboFrames(p, only, imgs[0]) : [];
-  return `<a class="pc${isCombo ? " mv" : ""}" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
-    <div class="p-img"${frames.length > 1 ? ` data-frames="${esc(JSON.stringify(frames))}"` : ""}${(only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout) ? ` data-ready="${esc(only ? only.cutout : p.variants.find(x => x.cutout).cutout)}"` : imgs[0] ? ` data-cut="${esc(imgs[0])}"` : ""}><div class="tile">${imgs.length ? `<img class="flat" src="${esc(imgs[0])}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
-      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true">${isCombo ? `<i class="shine"></i><b class="spk s1"></b><b class="spk s2"></b><b class="spk s3"></b><b class="spk s4"></b>` : ""}</div>
+  const isCombo = !!(only && only.combo), pf = !only && p.variants.length > 1 ? productFrames(p) : [];
+  const frames = isCombo && imgs[0] ? comboFrames(p, only, imgs[0]) : pf.length > 1 ? pf : [];
+  const slide = frames.length > 1, sparkle = isCombo || (slide && p.variants.some(x => x.combo));
+  const f0 = frames[0], img0 = f0 ? f0.i : imgs[0];
+  const ready = f0 ? f0.c : only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout;
+  return `<a class="pc${slide || isCombo ? " mv" : ""}" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
+    <div class="p-img"${slide ? ` data-frames="${esc(JSON.stringify(frames))}"` : ""}${ready ? ` data-ready="${esc(ready)}"` : img0 ? ` data-cut="${esc(img0)}"` : ""}><div class="tile">${img0 ? `<img class="flat" src="${esc(img0)}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
+      <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true">${sparkle ? `<i class="shine"></i><b class="spk s1"></b><b class="spk s2"></b><b class="spk s3"></b><b class="spk s4"></b>` : ""}</div>
     <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
     <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
     ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map(x => `<i title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
@@ -732,7 +744,7 @@ function productPage(id, vsku) {
   if (!loaded) return `<div class="pd"><div class="skel" style="aspect-ratio:1;border-radius:22px"></div><div><div class="skel" style="height:44px;width:80%;border-radius:8px"></div></div></div>`;
   const p = byId(id); if (!p) return null;
   const vi = p.variants.findIndex(v => v.sku.toLowerCase() === String(vsku || "").toLowerCase());
-  pv = { p, v: vi >= 0 ? vi : Math.max(0, p.variants.findIndex(v => v.stock !== "out")), img: 0 };
+  pv = { p, v: vi >= 0 ? vi : Math.max(0, p.variants.findIndex(v => v.stock !== "out")), img: 0, auto: vi < 0 };
   const recent = store.get("mns_recent", []).filter(x => x !== p.id); store.set("mns_recent", [p.id, ...recent].slice(0, 12));
   const related = PRODUCTS.filter(x => x.id !== p.id && x.cat === p.cat).concat(PRODUCTS.filter(x => x.id !== p.id && x.cat !== p.cat)).slice(0, 4);
   return `${crumbs([["Home", "#/"], [p.category, "#/shop/" + p.cat], [p.name, ""]])}
@@ -765,15 +777,18 @@ function productPage(id, vsku) {
   ${related.length ? `<section style="padding:64px 0 0"><div class="sec-h"><div><div class="eyebrow">Complete the look</div><h2>You may also like</h2></div></div><div class="grid">${related.map(x => card(x)).join("")}</div></section>` : ""}
   <div class="sticky-buy" id="stickyBuy"><div class="pr" id="stPrice"></div><a class="btn btn-dark" id="stBuy" target="_blank" rel="noopener"></a></div>`;
 }
+let galT = 0;
 function wireProduct() {
+  clearInterval(galT);
   const p = pv.p; if (!p) return;
   document.body.classList.add("has-sticky");
-  const upd = () => {
+  const upd = fade => {
     const v = p.variants[pv.v], imgs = v.images || [];
     pv.img = Math.min(pv.img, Math.max(0, imgs.length - 1));
     $("galMain").classList.remove("zoom");
     $("galMain").innerHTML = imgs.length ? `<img src="${esc(imgs[pv.img])}" alt="${esc(p.name + " – " + v.label)}">${v.combo ? `<i class="shine"></i>` : ""}` : `<span class="ph">${GEM}</span>`;
     $("galMain").classList.toggle("mvp", !!(v.combo && imgs.length));
+    if (fade) { const im = $("galMain").querySelector("img"); if (im && im.animate) im.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 650, easing: "ease" }); }
     $("thumbs").innerHTML = imgs.length > 1 ? imgs.map((u, i) => `<button type="button" data-th="${i}" aria-pressed="${i === pv.img}" aria-label="Photo ${i + 1}"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join("") : "";
     const price = `<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${Math.round((1 - v.price / v.mrp) * 100)}% off</span>` : ""}`;
     $("pdPrice").innerHTML = price; $("stPrice").innerHTML = price;
@@ -783,7 +798,21 @@ function wireProduct() {
     if ($("optName")) $("optName").textContent = v.combo ? "Combo" + (v.colour ? " – " + v.colour : "") : v.label;
     document.querySelectorAll("[data-opt]").forEach(b => b.setAttribute("aria-pressed", Number(b.dataset.opt) === pv.v));
   };
-  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => { pv.v = Number(b.dataset.opt); pv.img = 0; history.replaceState(null, "", `#/product/${p.id}/${p.variants[pv.v].sku.toLowerCase()}`); upd(); });
+  // auto-slide combo → each colour; any tap on the gallery or options stops it
+  const fr = pv.auto && !RM ? productFrames(p) : [];
+  const stop = () => clearInterval(galT);
+  if (fr.length > 1) {
+    let fi = 0; pv.v = fr[0].v; pv.img = 0;
+    fr.forEach(f => { new Image().src = f.i; });
+    galT = setInterval(() => {
+      const g = $("galMain"); if (!g || !g.isConnected) return stop();
+      if (document.hidden || g.classList.contains("zoom")) return;
+      fi = (fi + 1) % fr.length; const f = fr[fi], imgs = p.variants[f.v].images || [];
+      pv.v = f.v; pv.img = Math.max(0, imgs.indexOf(f.i)); upd(true);
+    }, 3400);
+  }
+  document.querySelector(".pd .gal").addEventListener("pointerdown", stop);
+  document.querySelectorAll("[data-opt]").forEach(b => b.onclick = () => { stop(); pv.v = Number(b.dataset.opt); pv.img = 0; history.replaceState(null, "", `#/product/${p.id}/${p.variants[pv.v].sku.toLowerCase()}`); upd(); });
   $("thumbs").onclick = e => { const b = e.target.closest("[data-th]"); if (b) { pv.img = Number(b.dataset.th); upd(); } };
   $("galMain").onclick = e => { const g = $("galMain"), im = g.querySelector("img"); if (!im) return; const r = g.getBoundingClientRect();
     im.style.transformOrigin = `${(e.clientX - r.left) / r.width * 100}% ${(e.clientY - r.top) / r.height * 100}%`; g.classList.toggle("zoom"); };
