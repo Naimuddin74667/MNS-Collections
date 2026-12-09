@@ -669,6 +669,17 @@ img,canvas,video,svg{max-width:100%}
         <p class="hint">Profit is an estimate. Amazon orders use the fees, packaging, ads and returns settings from <a href="#pricing">Pricing</a>. Other channels: price − product cost − packaging. Damaged stock is shown as a loss.</p>
       </div>
 
+    <!-- Amazon traffic -->
+    <div data-view="traffic" class="hidden">
+      <div class="page-h"><h1>Amazon traffic</h1><span class="grow"></span>
+        <span class="muted" id="tRange"></span>
+        <button class="btn amz-only" id="tRefresh"><i class="ti ti-refresh"></i> Refresh from Amazon</button></div>
+      <div id="tStatus"></div>
+      <div class="kpis" id="tKpis"></div>
+      <div class="panel"><h3>By SKU</h3><div id="tTable"><p class="hint">Loading…</p></div></div>
+      <p class="hint">Sessions = people who opened the product page on Amazon (your clicks). Conversion = units ÷ sessions. SKUs with 0 sessions are not being found — check title keywords, price, photos, or run a small ad. Updates automatically once a day.</p>
+    </div>
+
     <!-- Pricing -->
     <div data-view="pricing" class="hidden">
       <div class="page-h"><h1>Price calculator</h1><span class="grow"></span><span class="muted">These settings are also used for profit estimates in Reports, Sales and product pages.</span></div>
@@ -1156,10 +1167,10 @@ $('logoutBtn').addEventListener('click', async () => {
 
 // ===================== APP SHELL & NAVIGATION =====================
 const NAV = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'],
-  ['sales', 'ti-receipt', 'Sales'], ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'],
+  ['sales', 'ti-receipt', 'Sales'], ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'], ['traffic', 'ti-eye', 'Traffic'],
   ['pricing', 'ti-calculator', 'Pricing'], ['labels', 'ti-printer', 'Label Fitter'], ['settings', 'ti-settings', 'Settings']];
 const BOTTOM = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'], ['sales', 'ti-receipt', 'Sales']];
-const VIEWS = ['home', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'pricing', 'settings'];
+const VIEWS = ['home', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
 
 function renderNav() {
   $('sideNav').innerHTML = NAV.filter(n => !n[3] || isAdmin()).map(([k, ic, l]) =>
@@ -1201,6 +1212,7 @@ function route() {
   if (t === 'sales') { if (a === 'toship') $('sStatus').value = 'toship'; renderSales(); }
   if (t === 'channels') { if (!azData) loadAmazonBoard(); else renderAmazonBoard(); }
   if (t === 'reports') renderReports();
+  if (t === 'traffic') loadTraffic();
   if (t === 'pricing') renderPricing();
   if (t === 'settings' && isAdmin()) loadUsers();
 }
@@ -2118,6 +2130,47 @@ function renderReports() {
     : '<p class="muted">No prices set yet.</p>';
 }
 $('rPeriod').addEventListener('change', renderReports);
+// ---------- Amazon traffic (sessions / page views per SKU, from the Worker's daily report) ----------
+async function loadTraffic() {
+  try { renderTraffic(await api('amzTraffic')); }
+  catch (e) { $('tTable').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+}
+function renderTraffic(r) {
+  const st = r.status, rows = r.rows || [];
+  const has = !!r.range;
+  $('tRange').textContent = has ? `${r.range.start} → ${r.range.end} (${r.range.days} days)` : '';
+  let msg = '';
+  if (st && st.error) msg = `<div class="panel" style="margin-bottom:16px"><span class="st bad">Not updated</span> ${esc(st.error)}</div>`;
+  else if (st && st.reportId && !st.done) msg = `<div class="panel" style="margin-bottom:16px"><span class="st waiting">Waiting</span> Amazon is building the report — it appears here automatically within 15 minutes.</div>`;
+  else if (!has) msg = `<div class="panel" style="margin-bottom:16px"><span class="st muted">No data yet</span> The first report is requested automatically within a day${isAdmin() ? ', or press Refresh from Amazon' : ''}.</div>`;
+  $('tStatus').innerHTML = msg;
+  const sum = k => rows.reduce((s, x) => s + Number(x[k] || 0), 0);
+  const ses = sum('sessions'), units = sum('units'), zero = rows.filter(x => x.name && !x.sessions).length;
+  $('tKpis').innerHTML = has ? [['Sessions', ses.toLocaleString('en-IN')], ['Page views', sum('page_views').toLocaleString('en-IN')],
+    ['Units ordered', units], ['Conversion', ses ? (units / ses * 100).toFixed(1) + '%' : '—'], ['Sales', inr(sum('sales'))],
+    ['SKUs with 0 visits', zero, '', zero ? 'warn' : '']]
+    .map(([l, v, s, c]) => `<div class="kpi ${c || ''}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('') : '';
+  $('tTable').innerHTML = rows.length && has ? `<div style="overflow-x:auto"><table><tr><th>SKU</th><th>Name</th><th>ASIN</th><th class="num">Sessions</th><th class="num">Page views</th><th class="num">Units</th><th class="num">Conversion</th><th class="num">Sales</th><th></th></tr>
+    ${rows.map(x => `<tr><td>${esc(x.sku)}</td><td>${esc(x.name || '—')}</td>
+      <td>${x.asin ? `<a href="https://www.amazon.in/dp/${esc(x.asin)}" target="_blank" rel="noopener" class="muted">${esc(x.asin)}</a>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${x.sessions}</td><td class="num">${x.page_views}</td><td class="num">${x.units}</td>
+      <td class="num">${x.sessions ? (x.units / x.sessions * 100).toFixed(1) + '%' : '—'}</td><td class="num">${inr(x.sales)}</td>
+      <td>${x.sessions ? '' : '<span class="st bad">No visits</span>'}</td></tr>`).join('')}</table></div>`
+    : `<p class="hint">${has ? 'No SKUs found.' : 'Nothing to show yet.'}</p>`;
+}
+$('tRefresh').addEventListener('click', e => busy(e.currentTarget, 'Asking Amazon…', async () => {
+  const req = await api('amzTrafficRequest', { days: 30 });
+  if (req.error) { toast(req.error, true); return loadTraffic(); }
+  // Amazon usually builds it in 1–5 minutes: check every 15 s for up to 2 minutes
+  for (let i = 0; i < 8; i++) {
+    await new Promise(res => setTimeout(res, 15000));
+    const f = await api('amzTrafficFetch');
+    if (f.status === 'done') { toast(`Updated — ${f.saved} SKUs`); return loadTraffic(); }
+    if (f.status === 'error') { toast(f.error, true); return loadTraffic(); }
+  }
+  toast('Amazon is still building the report — it will appear here within 15 minutes.');
+  loadTraffic();
+}));
 document.addEventListener('click', e => { const r = e.target.closest('#rByFam [data-fam], #rMargin [data-fam]'); if (r) go('product/' + r.dataset.fam); });
 $('rExport').addEventListener('click', () => downloadCsv('mns-report-' + $('rPeriod').value + '-' + todayStr() + '.csv', [
   ['Family', 'Product', 'Pieces sold', 'Revenue', 'Est. profit', 'In stock', 'Days of stock'],
