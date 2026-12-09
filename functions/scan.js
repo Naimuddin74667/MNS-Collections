@@ -16,9 +16,9 @@
  */
 const CONFIG = {
   SCAN_MODE: "amazon",
-  // Seller storefront: every MNS Collections listing on Amazon.in.
-  // Swap for the Brand Store URL once Brand Registry is done.
-  SCAN_AMAZON_URL: "https://www.amazon.in/s?me=A3QH79GM89ATJ9&marketplaceID=A21TJRUUN4KGV",
+  // Brand page: Amazon.in search filtered to brand "MNS Collections" (one card per design,
+  // no seller-rating line). Swap for the Brand Store URL once Brand Registry is done.
+  SCAN_AMAZON_URL: "https://www.amazon.in/s?rh=n%3A1951048031%2Cp_4%3AMNS%2BCollections",
   SCAN_WEBSITE_URL: "",
 };
 
