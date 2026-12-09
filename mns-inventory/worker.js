@@ -611,12 +611,12 @@ const ISSUE_HELP = {
   '90220': 'A required field is missing.',
 };
 // Every listing on the seller account (paged)
-async function amzListAll(env) {
+async function amzListAll(env, extra = '') {
   const items = [];
   let next = '', guard = 0;
   do {
     const r = await spCall(env, 'GET', `/listings/2021-08-01/items/${encodeURIComponent(env.SP_SELLER_ID)}?marketplaceIds=${SP_MARKETPLACE}` +
-      `&includedData=summaries,issues,offers,fulfillmentAvailability&pageSize=20` + (next ? '&pageToken=' + encodeURIComponent(next) : ''));
+      `&includedData=summaries,issues,offers,fulfillmentAvailability${extra}&pageSize=20` + (next ? '&pageToken=' + encodeURIComponent(next) : ''));
     if (!r.ok) return { ok: false, httpStatus: r.status, error: 'Amazon: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300) };
     items.push(...(r.data.items || []));
     next = (r.data.pagination && r.data.pagination.nextToken) || '';
@@ -647,7 +647,7 @@ async function refreshAmzSnapshot(env, db) {
 }
 
 async function amzBoard(env, db) {
-  const all = await amzListAll(env);
+  const all = await amzListAll(env, ',attributes');
   if (!all.ok) return json(all);
   const items = all.items;
   await saveAmzSnapshot(db, items);
@@ -676,7 +676,11 @@ async function amzBoard(env, db) {
     else if (!offer) { state = 'nooffer'; next = 'Offer not active yet. Wait a few hours or re-send the offer.'; }
     else { state = 'waiting'; next = 'Amazon is still processing.'; }
     if (!isParent && issues.length && state === 'live') next = 'Live, but see the warning.';
-    return { sku, asin: s.asin || null, title: s.itemName || '', image: s.mainImage ? s.mainImage.link : null,
+    // every photo Amazon has for this SKU: main, then other 1–8
+    const at = i.attributes || {}, ml = k => ((at[k] || [])[0] || {}).media_location || null;
+    const photos = [ml('main_product_image_locator') || (s.mainImage ? s.mainImage.link : null)];
+    for (let n = 1; n <= 8; n++) photos.push(ml('other_product_image_locator_' + n));
+    return { sku, asin: s.asin || null, title: s.itemName || '', image: s.mainImage ? s.mainImage.link : null, photos: photos.filter(Boolean),
       amazonStatus: st, state, next, issues,
       amazon: { price: offer ? Number(offer.price && offer.price.amount) : null, qty: fa ? fa.quantity : null },
       ours: p ? { name: p.name, price: p.sell_price, mrp: p.mrp, stock: p.stock, asin: p.amazon_asin, active: !!p.active } : null };

@@ -213,8 +213,16 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .card.inactive{opacity:.55}
 .card .img{aspect-ratio:4/3;background:var(--surface2);display:grid;place-items:center;color:var(--muted);font-size:13px;position:relative}
 .card .img img{width:100%;height:100%;object-fit:cover}
-.card .img .st{position:absolute;top:8px;left:8px}
-.card .img .rd{position:absolute;top:8px;right:8px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);cursor:help}
+.card .img .st{position:absolute;top:8px;left:8px;z-index:2}
+.card .img .slides{position:absolute;inset:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;background:#fff}
+.card .img .slides::-webkit-scrollbar{display:none}
+.card .img .slides>div{flex:0 0 100%;scroll-snap-align:center;position:relative}
+.card .img .slides img{object-fit:contain}
+.card .img .cap{position:absolute;left:8px;bottom:8px;z-index:2;font-size:11px;padding:2px 8px;border-radius:20px;background:rgba(0,0,0,.55);color:#fff;pointer-events:none}
+.card .img .nav{position:absolute;top:50%;z-index:2;width:28px;height:28px;margin-top:-14px;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.92);color:var(--text);display:none;place-items:center;cursor:pointer;padding:0}
+.card .img .nav.p{left:6px}.card .img .nav.n{right:6px}
+@media (hover:hover){.card:hover .img .nav{display:grid}}
+.card .img .rd{position:absolute;top:8px;right:8px;z-index:2;font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);cursor:help}
 .card .img .rd.full{background:var(--okbg);color:var(--ok)}
 .card .body{padding:10px 14px 12px;flex:1}
 .card .sku{font-size:12px;color:var(--muted);letter-spacing:.5px;display:flex;justify-content:space-between;gap:8px}
@@ -1132,6 +1140,19 @@ function famReady(f) {
   const tip = pct === 100 ? 'All done' + (azData ? '' : ' (Amazon not checked)') : 'Pending — ' + Object.entries(miss).map(([k, v]) => k + ': ' + v.join(', ')).join(' · ') + (azData ? '' : ' (Amazon not checked)');
   return `<span class="rd${pct === 100 ? ' full' : ''}" title="${esc(tip)}">${pct}%</span>`;
 }
+// Card photo strip: the photos Amazon has per SKU (combo first); before "Check Amazon", each SKU's Hero
+function famSlides(f) {
+  const items = f.items.some(x => x.active) ? f.items.filter(x => x.active) : f.items, s = [];
+  items.forEach(p => {
+    const r = azData && azData.rows.find(x => x.sku === p.sku.toUpperCase());
+    const list = r && r.photos && r.photos.length ? r.photos : p.hero ? [p.hero] : [];
+    list.forEach((u, i) => s.push({ u, cap: (isCombo(p) ? 'Combo' : varLabel(p)) + ' · ' + (i + 1) + '/' + list.length + (r && r.photos && r.photos.length ? '' : ' (ours)') }));
+  });
+  if (s.length < 2) return f.photo ? `<img src="${esc(f.photo)}" alt="" loading="lazy">` : '<i class="ti ti-photo" style="font-size:32px"></i>';
+  return `<div class="slides">${s.map((x, i) => `<div><img src="${esc(x.u)}" alt="" loading="lazy"${i ? '' : ' fetchpriority="high"'}></div>`).join('')}</div>
+    <span class="cap" data-caps="${esc(JSON.stringify(s.map(x => x.cap)))}">${esc(s[0].cap)}</span>
+    <button type="button" class="nav p" data-nav="-1" aria-label="Previous photo"><i class="ti ti-chevron-left"></i></button><button type="button" class="nav n" data-nav="1" aria-label="Next photo"><i class="ti ti-chevron-right"></i></button>`;
+}
 const famBadge = key => { const s = famAmzState(key); return s ? `<span class="st ${s}">${s === 'live' ? 'Amazon live' : AZ_LABEL[s]}</span>` : ''; };
 
 // ===================== AUTH =====================
@@ -1458,7 +1479,7 @@ function renderProducts() {
     const prices = [...new Set(f.items.map(p => p.sell_price))].sort((a, b) => a - b);
     const sold = movements.filter(m => m.type === 'out' && m.channel !== 'Damage' && m.move_date >= daysAgo(29) && famKey(m.sku) === f.key).reduce((s, m) => s - m.delta, 0);
     return `<div class="card ${f.active ? '' : 'inactive'}" data-fam="${esc(f.key)}">
-      <div class="img">${f.photo ? `<img src="${esc(f.photo)}" alt="" loading="lazy">` : '<i class="ti ti-photo" style="font-size:32px"></i>'}${famBadge(f.key)}${famReady(f)}</div>
+      <div class="img">${famSlides(f)}${famBadge(f.key)}${famReady(f)}</div>
       <div class="body">
         <div class="sku"><span>${esc(f.key)}${f.items[0].category ? ' · ' + esc(f.items[0].category) : ''}</span><span class="stock ${f.items.some(p => !isCombo(p) && p.stock <= 0) ? 'zero' : f.items.some(p => !isCombo(p) && stockClass(p)) ? 'low' : ''}">${f.total} pcs</span></div>
         <div class="name">${esc(f.name)}</div>
@@ -1468,6 +1489,12 @@ function renderProducts() {
     </div>`; }).join('') : '<div class="empty" style="grid-column:1/-1">No products match the filters.</div>';
 }
 ['pSearch', 'pCategory', 'pStatus'].forEach(id => $(id).addEventListener('input', renderProducts));
+// photo strip: caption follows the swipe; arrows (desktop) move one photo without opening the product
+$('productGrid').addEventListener('scroll', e => { const t = e.target; if (!t.classList || !t.classList.contains('slides')) return;
+  const cap = t.parentNode.querySelector('.cap'); if (!cap) return; let caps; try { caps = JSON.parse(cap.dataset.caps); } catch (x) { return; }
+  cap.textContent = caps[Math.min(caps.length - 1, Math.round(t.scrollLeft / t.clientWidth))] || ''; }, true);
+$('productGrid').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (!b) return; e.stopPropagation(); e.preventDefault();
+  const sl = b.parentNode.querySelector('.slides'); sl.scrollBy({ left: sl.clientWidth * Number(b.dataset.nav), behavior: 'smooth' }); }, true);
 $('productGrid').addEventListener('click', e => { const c = e.target.closest('[data-fam]'); if (c) go('product/' + c.dataset.fam); });
 $('pAdd').addEventListener('click', () => openProduct(null));
 $('pExport').addEventListener('click', () => {
