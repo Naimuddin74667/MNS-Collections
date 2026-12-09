@@ -279,6 +279,10 @@ async function listProducts(db, url) {
     FROM products p LEFT JOIN movements m ON m.product_id = p.id LEFT JOIN colours c ON c.sku = UPPER(p.sku)
     GROUP BY p.id ORDER BY p.active DESC, p.sku`).all();
   // Hero photo (slot 1) URL per SKU, used for product cards
+  // listing text saved? (per parent; the combo has its own)
+  let lp = new Set();
+  try { const { results: L } = await db.prepare('SELECT parent FROM listings').all(); lp = new Set(L.map(r => String(r.parent).toUpperCase())); } catch (e) {}
+  results.forEach(r => { r.has_listing = lp.has(skuParts(r.sku).parent) ? 1 : 0; });
   results.forEach(r => { r.hero = r.hero_at && url ? imgUrl(url.origin, r.sku.toUpperCase(), 1, r.hero_at) : null; delete r.hero_at; });
   return json({ ok: true, products: applyComboStock(results), channels: CHANNELS });
 }

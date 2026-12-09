@@ -214,6 +214,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .card .img{aspect-ratio:4/3;background:var(--surface2);display:grid;place-items:center;color:var(--muted);font-size:13px;position:relative}
 .card .img img{width:100%;height:100%;object-fit:cover}
 .card .img .st{position:absolute;top:8px;left:8px}
+.card .img .rd{position:absolute;top:8px;right:8px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;background:var(--warnbg);color:var(--warn);cursor:help}
+.card .img .rd.full{background:var(--okbg);color:var(--ok)}
 .card .body{padding:10px 14px 12px;flex:1}
 .card .sku{font-size:12px;color:var(--muted);letter-spacing:.5px;display:flex;justify-content:space-between;gap:8px}
 .card .name{font-weight:500;margin:2px 0 8px;line-height:1.3}
@@ -1111,6 +1113,25 @@ function famAmzState(key) {
   if (!listed.length) return 'notlisted';
   return AZ_RANK.find(s => listed.some(r => r.state === s)) || 'live';
 }
+// Listing readiness: photo, price, listing text (+ Amazon checks once "Check Amazon" has run)
+function famReady(f) {
+  const items = f.items.some(x => x.active) ? f.items.filter(x => x.active) : f.items, miss = {};
+  let done = 0, total = 0;
+  const chk = (ok, what, p) => { total++; if (ok) done++; else (miss[what] = miss[what] || []).push(varLabel(p) || p.sku); };
+  items.forEach(p => {
+    chk(!!p.hero, 'Photo', p);
+    chk(p.sell_price > 0 && p.mrp >= p.sell_price, 'Price/MRP', p);
+    chk(p.has_listing === undefined || !!p.has_listing, 'Listing text', p);
+    if (azData) {
+      const r = azData.rows.find(x => x.sku === p.sku.toUpperCase()), s = r ? r.state : 'notlisted';
+      chk(s !== 'notlisted', 'On Amazon', p);
+      if (s !== 'notlisted') { chk(s !== 'photos', 'Amazon photo', p); chk(s === 'live' || s === 'nostock', 'Amazon live', p); }
+    }
+  });
+  const pct = total ? Math.floor(done / total * 100) : 0;
+  const tip = pct === 100 ? 'All done' + (azData ? '' : ' (Amazon not checked)') : 'Pending — ' + Object.entries(miss).map(([k, v]) => k + ': ' + v.join(', ')).join(' · ') + (azData ? '' : ' (Amazon not checked)');
+  return `<span class="rd${pct === 100 ? ' full' : ''}" title="${esc(tip)}">${pct}%</span>`;
+}
 const famBadge = key => { const s = famAmzState(key); return s ? `<span class="st ${s}">${s === 'live' ? 'Amazon live' : AZ_LABEL[s]}</span>` : ''; };
 
 // ===================== AUTH =====================
@@ -1437,7 +1458,7 @@ function renderProducts() {
     const prices = [...new Set(f.items.map(p => p.sell_price))].sort((a, b) => a - b);
     const sold = movements.filter(m => m.type === 'out' && m.channel !== 'Damage' && m.move_date >= daysAgo(29) && famKey(m.sku) === f.key).reduce((s, m) => s - m.delta, 0);
     return `<div class="card ${f.active ? '' : 'inactive'}" data-fam="${esc(f.key)}">
-      <div class="img">${f.photo ? `<img src="${esc(f.photo)}" alt="" loading="lazy">` : '<i class="ti ti-photo" style="font-size:32px"></i>'}${famBadge(f.key)}</div>
+      <div class="img">${f.photo ? `<img src="${esc(f.photo)}" alt="" loading="lazy">` : '<i class="ti ti-photo" style="font-size:32px"></i>'}${famBadge(f.key)}${famReady(f)}</div>
       <div class="body">
         <div class="sku"><span>${esc(f.key)}${f.items[0].category ? ' · ' + esc(f.items[0].category) : ''}</span><span class="stock ${f.items.some(p => !isCombo(p) && p.stock <= 0) ? 'zero' : f.items.some(p => !isCombo(p) && stockClass(p)) ? 'low' : ''}">${f.total} pcs</span></div>
         <div class="name">${esc(f.name)}</div>
