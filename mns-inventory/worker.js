@@ -142,6 +142,17 @@ async function ensureTables(db) {
       tracking TEXT,
       shipped_at TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_traffic (
+      sku TEXT PRIMARY KEY,
+      asin TEXT,
+      parent_asin TEXT,
+      sessions INTEGER,
+      page_views INTEGER,
+      units INTEGER,
+      sales REAL,
+      unit_session_pct REAL,
+      buy_box_pct REAL,
+      updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS listings (
       parent TEXT PRIMARY KEY,
       data TEXT NOT NULL,
@@ -1197,6 +1208,102 @@ function familyNameOf(items) {
   if (list.length > 1 && common.length >= 2) return common.join(' ');
   return String(list[0].name).replace(/\s+combo$/i, '');
 }
+// ---------- Amazon traffic (Sessions / Page views per SKU) ----------
+// Uses GET_SALES_AND_TRAFFIC_REPORT — needs the Brand Analytics role on the SP-API app (403 without it).
+//   POST ?action=amzTrafficRequest { days? }  → ask Amazon to build the report (default last 30 days)
+//   GET  ?action=amzTrafficFetch              → if the report is ready, download it into amz_traffic
+//   GET  ?action=amzTraffic                   → { range, status, rows } saved numbers, any logged-in user
+// The cron also requests a fresh 30-day report once a day and collects it when ready.
+async function amzTrafficRequest(env, db, days) {
+  days = Math.min(Math.max(parseInt(days, 10) || 30, 1), 90);
+  const end = new Date(); end.setUTCDate(end.getUTCDate() - 1);           // yesterday: today's data is incomplete
+  const start = new Date(end); start.setUTCDate(start.getUTCDate() - (days - 1));
+  const range = { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10), days };
+  const r = await spCall(env, 'POST', '/reports/2021-06-30/reports', {
+    reportType: 'GET_SALES_AND_TRAFFIC_REPORT',
+    marketplaceIds: [SP_MARKETPLACE],
+    dataStartTime: range.start + 'T00:00:00Z',
+    dataEndTime: range.end + 'T23:59:59Z',
+    reportOptions: { dateGranularity: 'DAY', asinGranularity: 'SKU' },
+  });
+  const state = { at: new Date().toISOString(), range };
+  if (!r.ok) {
+    const msg = (r.data.errors && r.data.errors[0] && r.data.errors[0].message) || ('HTTP ' + r.status);
+    state.error = r.status === 403 ? 'Amazon refused (403): the app needs the Brand Analytics role. ' + msg : msg;
+  } else state.reportId = r.data.reportId;
+  await kvSet(db, 'traffic_req', JSON.stringify(state));
+  return state;
+}
+
+async function gunzipText(buf) {
+  const stream = new Response(buf).body.pipeThrough(new DecompressionStream('gzip'));
+  return await new Response(stream).text();
+}
+
+async function amzTrafficFetch(env, db) {
+  const state = JSON.parse(await kvGet(db, 'traffic_req') || 'null');
+  if (!state) return { status: 'none', message: 'No report requested yet' };
+  if (state.error) return { status: 'error', error: state.error, range: state.range };
+  if (!state.reportId) return { status: 'none' };
+  if (state.done) return { status: 'done', range: state.range, saved: state.saved };
+
+  const rep = await spCall(env, 'GET', '/reports/2021-06-30/reports/' + encodeURIComponent(state.reportId));
+  if (!rep.ok) return { status: 'error', error: 'Report status HTTP ' + rep.status };
+  const ps = rep.data.processingStatus;
+  if (ps === 'IN_QUEUE' || ps === 'IN_PROGRESS') return { status: 'pending', processingStatus: ps, range: state.range };
+  if (ps !== 'DONE') {
+    state.error = 'Report ' + ps + (ps === 'FATAL' ? ' (often: no data for this range, or missing role)' : '');
+    await kvSet(db, 'traffic_req', JSON.stringify(state));
+    return { status: 'error', error: state.error, range: state.range };
+  }
+
+  const doc = await spCall(env, 'GET', '/reports/2021-06-30/documents/' + encodeURIComponent(rep.data.reportDocumentId));
+  if (!doc.ok || !doc.data.url) return { status: 'error', error: 'Report document HTTP ' + doc.status };
+  const file = await fetch(doc.data.url);                                   // pre-signed URL, no auth header
+  const buf = await file.arrayBuffer();
+  const text = doc.data.compressionAlgorithm === 'GZIP' ? await gunzipText(buf) : new TextDecoder().decode(buf);
+  const data = JSON.parse(text);
+
+  const rows = (data.salesAndTrafficByAsin || []).map(a => {
+    const t = a.trafficByAsin || {}, sl = a.salesByAsin || {};
+    return { sku: String(a.sku || a.childAsin || '').toUpperCase(), asin: a.childAsin || '', parent_asin: a.parentAsin || '',
+      sessions: t.sessions || 0, page_views: t.pageViews || 0, units: sl.unitsOrdered || 0,
+      sales: (sl.orderedProductSales && sl.orderedProductSales.amount) || 0,
+      unit_session_pct: t.unitSessionPercentage || 0, buy_box_pct: t.buyBoxPercentage || 0 };
+  }).filter(r => r.sku);
+
+  const ins = db.prepare(`INSERT INTO amz_traffic (sku, asin, parent_asin, sessions, page_views, units, sales, unit_session_pct, buy_box_pct, updated_at)
+    VALUES (?,?,?,?,?,?,?,?,?,datetime('now'))`);
+  await db.batch([db.prepare('DELETE FROM amz_traffic'),
+    ...rows.map(r => ins.bind(r.sku, r.asin, r.parent_asin, r.sessions, r.page_views, r.units, r.sales, r.unit_session_pct, r.buy_box_pct))]);
+
+  state.done = true; state.saved = rows.length; state.fetchedAt = new Date().toISOString();
+  await kvSet(db, 'traffic_req', JSON.stringify(state));
+  await kvSet(db, 'traffic_range', JSON.stringify(state.range));
+  return { status: 'done', range: state.range, saved: rows.length };
+}
+
+async function amzTraffic(db) {
+  // Every active product appears, so SKUs Amazon never showed come back with 0 sessions.
+  const { results } = await db.prepare(`SELECT p.sku, p.name, t.asin, COALESCE(t.sessions,0) AS sessions,
+      COALESCE(t.page_views,0) AS page_views, COALESCE(t.units,0) AS units, COALESCE(t.sales,0) AS sales,
+      COALESCE(t.unit_session_pct,0) AS unit_session_pct, COALESCE(t.buy_box_pct,0) AS buy_box_pct
+    FROM products p LEFT JOIN amz_traffic t ON t.sku = UPPER(p.sku) WHERE p.active = 1
+    UNION
+    SELECT t.sku, NULL, t.asin, t.sessions, t.page_views, t.units, t.sales, t.unit_session_pct, t.buy_box_pct
+    FROM amz_traffic t WHERE t.sku NOT IN (SELECT UPPER(sku) FROM products)
+    ORDER BY sessions DESC, sku`).all();
+  return json({ ok: true, range: JSON.parse(await kvGet(db, 'traffic_range') || 'null'),
+    status: JSON.parse(await kvGet(db, 'traffic_req') || 'null'), rows: results });
+}
+
+// Cron: collect a pending report; request a new one once a day.
+async function trafficCron(env, db) {
+  const state = JSON.parse(await kvGet(db, 'traffic_req') || 'null');
+  if (state && state.reportId && !state.done && !state.error) { await amzTrafficFetch(env, db); return; }
+  if (!state || Date.now() - Date.parse(state.at) > 24 * 3600 * 1000) await amzTrafficRequest(env, db, 30);
+}
+
 // Shop category names: fix common spellings and use plurals (Earing → Earrings)
 const CAT_FIX = { earing: 'Earrings', earings: 'Earrings', earring: 'Earrings', earrings: 'Earrings', ring: 'Rings', rings: 'Rings',
   bracelet: 'Bracelets', bracelets: 'Bracelets', pendant: 'Pendants', pendants: 'Pendants', necklace: 'Necklaces', necklaces: 'Necklaces',
@@ -1267,6 +1374,7 @@ export default {
       await refreshAmzSnapshot(env, env.DB).catch(() => {});
       await amzImportOrders(env, env.DB).catch(e => kvSet(env.DB, 'orders_last',
         JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) })));
+      await trafficCron(env, env.DB).catch(() => {});
     })());
   },
 
@@ -1323,6 +1431,7 @@ export default {
         case 'moveImage': return moveImage(db, body);
         case 'setColour': return setColour(db, body);
         case 'amzOrders': return amzOrders(db);
+        case 'amzTraffic': return amzTraffic(db);
       }
 
       // Admin only
@@ -1345,6 +1454,8 @@ export default {
         case 'amzListFamily': return amzListFamily(env, db, body, user);
         case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
         case 'amzImportPhotos': return amzImportPhotos(env, db, body);
+        case 'amzTrafficRequest': return json({ ok: true, ...(await amzTrafficRequest(env, db, body.days)) });
+        case 'amzTrafficFetch': return json({ ok: true, ...(await amzTrafficFetch(env, db)) });
       }
       return fail('Unknown action: ' + action, 404);
     } catch (e) {
