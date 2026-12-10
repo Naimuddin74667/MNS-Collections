@@ -658,7 +658,7 @@ function comboFrames(p, c, first) {
   const f = [{ i: first, c: c.cutout || "" }], add = (i, cc) => { if (i && !f.some(x => x.i === i)) f.push({ i, c: cc || "" }); };
   (c.images || []).slice(1).forEach(u => add(u));
   p.variants.filter(v => !v.combo).forEach(v => add((v.images || [])[0], v.cutout));
-  return f.slice(0, 6);
+  return preferCut(f).slice(0, 6);
 }
 // product card / page slideshow: combo photo first, then each colour (v = variant index)
 function productFrames(p) {
@@ -666,8 +666,10 @@ function productFrames(p) {
   const ci = p.variants.findIndex(v => v.combo && (v.images || []).length);
   if (ci >= 0) add(p.variants[ci].images[0], p.variants[ci].cutout, ci);
   p.variants.forEach((v, k) => { if (!v.combo) add((v.images || [])[0], v.cutout, k); });
-  return f.slice(0, 6);
+  return preferCut(f).slice(0, 6);
 }
+// use the cut-outs uploaded in the inventory app; the browser's own cut is only a backup when none exist
+const preferCut = f => f.some(x => x.c) ? f.filter(x => x.c) : f;
 function card(p, only) {
   const v = only || minVar(p), st = only ? { s: only.stock, left: only.left } : stockOf(p), imgs = only && only.images.length ? only.images : imgsOf(p);
   const multiPrice = !only && new Set(p.variants.map(x => x.price)).size > 1;

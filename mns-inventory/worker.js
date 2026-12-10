@@ -1367,7 +1367,7 @@ async function shopCatalog(db, url, request, ctx) {
   }
   out.sort((a, b) => (a.variants.every(v => v.stock === 'out') - b.variants.every(v => v.stock === 'out')) || a.sku.localeCompare(b.sku));
   const res = new Response(JSON.stringify({ ok: true, updated: new Date().toISOString(), products: out }),
-    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300', ...CORS } });
+    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, s-maxage=300', ...CORS } });
   if (cache && ctx) ctx.waitUntil(cache.put(key, res.clone()));
   return res;
 }
@@ -1409,6 +1409,11 @@ export default {
       const user = await currentUser(db, request);
       if (!user) return fail('Please log in again', 401);
       body._user = user.username;
+      // any change (photos, cut-outs, prices, stock) clears the website's saved product list so it shows within seconds
+      if (request.method === 'POST' && typeof caches !== 'undefined') {
+        const purge = () => caches.default.delete(new Request(url.origin + '/?action=shopCatalog', { method: 'GET' })).catch(() => {});
+        ctx.waitUntil(new Promise(r => setTimeout(r, 2000)).then(purge));
+      }
 
       switch (action) {
         case 'me': return json({ ok: true, user });
