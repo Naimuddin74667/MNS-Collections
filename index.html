@@ -358,6 +358,18 @@ footer .logo svg{height:150px}
 .pc.mv:hover .spk,.pc.mv.pop .spk{animation:mnsTw 1.8s ease-in-out infinite}
 .spk.s2{animation-delay:.45s!important}.spk.s3{animation-delay:.9s!important}.spk.s4{animation-delay:1.35s!important}
 @keyframes mnsTw{0%,100%{transform:scale(0) rotate(0);opacity:0}45%{transform:scale(1) rotate(45deg);opacity:1}75%{transform:scale(.35) rotate(80deg);opacity:.5}}
+/* hero: combos */
+.hero-link{position:absolute;inset:0;display:block}
+.arch .hs{position:absolute;inset:0;width:100%;height:100%;opacity:0;transform:scale(.94);transition:opacity .8s ease,transform 1s cubic-bezier(.2,.8,.2,1)}
+.arch .hs.on{opacity:1;transform:none}
+.arch.combo{background:radial-gradient(120% 90% at 50% 35%,var(--white) 0,var(--blush-2) 70%,var(--blush) 140%)}
+.arch.prod .hs.cut-hero{object-fit:contain;padding:16% 8% 20%;filter:drop-shadow(0 22px 22px rgba(89,13,32,.22))}
+.arch .hs.cut-hero.on{animation:mnsSway 6s ease-in-out infinite}
+.arch .shine{z-index:2;border-radius:999px 999px 24px 24px}
+.arch .shine::before{animation-play-state:running}
+.hero-tag small{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:2px;max-width:22ch}
+.hero-tag.swap{animation:mnsTag .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes mnsTag{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 /* ===== motion round 2 ===== */
 .pc .cut{width:82%}
 .pc:hover .p-img.cutready .cut,.pc.pop .p-img.cutready .cut{transform:translateX(-50%) translateY(-8%) scale(1.08)}
@@ -444,7 +456,7 @@ footer .logo svg{height:150px}
       <div class="hero-art">
         <div class="arch-ring"></div>
         <div class="arch" id="heroImg"></div>
-        <div class="hero-tag"><b id="heroFrom">From ₹199</b>with up to <span id="heroOff">50%</span> off MRP</div>
+        <div class="hero-tag" id="heroTag"><b id="heroFrom">From ₹199</b>with up to <span id="heroOff">50%</span> off MRP</div>
         <svg class="spark" style="right:-6px;top:30px;width:26px" viewBox="0 0 20 20"><path fill="currentColor" d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2Z"/></svg>
         <svg class="spark" style="left:6px;top:90px;width:14px" viewBox="0 0 20 20"><path fill="currentColor" d="M10 0l2.2 7.8L20 10l-7.8 2.2L10 20l-2.2-7.8L0 10l7.8-2.2Z"/></svg>
       </div>
@@ -708,8 +720,8 @@ function render() {
     $("heroFrom").textContent = "From " + rupee(Math.min(...all.map(v => v.price)));
     const offs = all.filter(v => v.mrp).map(v => Math.round((1 - v.price / v.mrp) * 100));
     if (offs.length) $("heroOff").textContent = Math.max(...offs) + "%";
-    const heroImgs = BANNERS.length ? BANNERS : PRODUCTS.map(p => imgsOf(p)[0]).filter(Boolean).slice(0, 3);
-    startHero(heroImgs);
+    const combos = heroCombos();
+    startHero(BANNERS.length ? BANNERS.map(img => ({ img })) : combos.length ? combos : PRODUCTS.map(p => ({ img: imgsOf(p)[0] })).filter(x => x.img).slice(0, 3));
     // combo savings from real prices
     const saves = PRODUCTS.map(p => { const c = p.variants.find(v => v.combo), singles = p.variants.filter(v => !v.combo); return c && singles.length > 1 ? singles.reduce((s, v) => s + v.price, 0) - c.price : 0; }).filter(x => x > 0);
     if (saves.length) $("comboTxt").textContent = `Get both colours of a design together and save up to ${rupee(Math.max(...saves))} compared with buying each pair alone.`;
@@ -723,15 +735,38 @@ function render() {
 
 /* ===== hero carousel ===== */
 let heroT = null;
-function startHero(imgs) {
-  const box = $("heroImg"), dots = document.querySelector(".dots-nav");
-  if (!imgs.length) { box.innerHTML = `<span style="width:40%;color:var(--burgundy)">${GEM}</span>`; dots.hidden = true; return; }
+// hero features the combos: uploaded cut-out on a blush arch, tap to open the combo
+function heroCombos() {
+  const out = [];
+  PRODUCTS.forEach(p => p.variants.forEach(v => {
+    const img = v.cutout || (v.images || [])[0]; if (!v.combo || v.stock === "out" || !img) return;
+    const singles = p.variants.filter(x => !x.combo), save = singles.length > 1 ? singles.reduce((t, x) => t + x.price, 0) - v.price : 0;
+    out.push({ img, cut: !!v.cutout, href: `#/product/${p.id}/${v.sku.toLowerCase()}`, name: p.name, price: v.price, save });
+  }));
+  return out.slice(0, 6);
+}
+function startHero(slides) {
+  const box = $("heroImg"), dots = document.querySelector(".dots-nav"), tag = $("heroTag"), tag0 = tag.innerHTML;
+  if (!slides.length) { box.innerHTML = `<span style="width:40%;color:var(--burgundy)">${GEM}</span>`; dots.hidden = true; return; }
   let i = 0;
   box.classList.toggle("prod", !BANNERS.length);
-  const show = () => { box.innerHTML = `<img src="${esc(imgs[i])}" alt="MNS Collections jewellery">`; dots.innerHTML = imgs.map((_, j) => `<button class="${j === i ? "on" : ""}" data-hero="${j}" aria-label="Banner ${j + 1}"></button>`).join(""); };
-  dots.hidden = imgs.length < 2; dots.removeAttribute("aria-hidden"); show();
-  clearInterval(heroT); if (imgs.length > 1) heroT = setInterval(() => { i = (i + 1) % imgs.length; show(); }, 5000);
-  dots.onclick = e => { const b = e.target.closest("[data-hero]"); if (b) { i = Number(b.dataset.hero); show(); } };
+  box.innerHTML = `<a class="hero-link" aria-label="Shop this combo"><i class="shine"></i></a>`;
+  const link = box.firstChild;
+  const show = () => {
+    const s = slides[i], old = link.querySelector("img.on"), im = new Image();
+    im.alt = s.name ? s.name + " combo" : "MNS Collections jewellery"; im.className = (s.cut ? "cut-hero" : "") + " hs";
+    im.onload = () => requestAnimationFrame(() => { im.classList.add("on"); if (old) { old.classList.remove("on"); setTimeout(() => old.remove(), 900); } });
+    im.src = s.img; link.insertBefore(im, link.firstChild);
+    if (s.href) link.href = s.href; else link.removeAttribute("href");
+    box.classList.toggle("combo", !!s.cut);
+    tag.innerHTML = s.name ? `<small>${esc(s.name)} · Combo</small><b>${rupee(s.price)}</b>${s.save > 0 ? `Save ${rupee(s.save)} vs buying separately` : "Both colours, one price"}` : tag0;
+    tag.classList.remove("swap"); void tag.offsetWidth; tag.classList.add("swap");
+    dots.innerHTML = slides.map((_, j) => `<button class="${j === i ? "on" : ""}" data-hero="${j}" aria-label="Slide ${j + 1}"></button>`).join("");
+  };
+  dots.hidden = slides.length < 2; dots.removeAttribute("aria-hidden"); show();
+  const next = () => { i = (i + 1) % slides.length; show(); };
+  clearInterval(heroT); if (slides.length > 1 && !RM) heroT = setInterval(next, 5000);
+  dots.onclick = e => { const b = e.target.closest("[data-hero]"); if (b) { i = Number(b.dataset.hero); show(); clearInterval(heroT); if (slides.length > 1 && !RM) heroT = setInterval(next, 6000); } };
 }
 
 /* ===== pages ===== */
