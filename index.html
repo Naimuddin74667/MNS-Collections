@@ -357,6 +357,49 @@ footer .logo svg{height:150px}
 .pc.mv:hover .spk,.pc.mv.pop .spk{animation:mnsTw 1.8s ease-in-out infinite}
 .spk.s2{animation-delay:.45s!important}.spk.s3{animation-delay:.9s!important}.spk.s4{animation-delay:1.35s!important}
 @keyframes mnsTw{0%,100%{transform:scale(0) rotate(0);opacity:0}45%{transform:scale(1) rotate(45deg);opacity:1}75%{transform:scale(.35) rotate(80deg);opacity:.5}}
+/* ===== motion round 2 ===== */
+/* shine stays inside the pink card, not the space above it */
+.pc .p-img.cutready .shine{top:30%;transition:top .45s cubic-bezier(.2,.8,.2,1)}
+/* 1. 3D tilt, jewel parallax, gold glare */
+.pc .p-img{transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.pc .p-img.tilt{transition:transform .14s linear}
+.pc .cut{left:calc(50% + var(--px,0px));bottom:calc(9% - var(--py,0px))}
+.pc .p-img .cut{transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .8s ease,filter .5s,left .5s cubic-bezier(.2,.8,.2,1),bottom .5s cubic-bezier(.2,.8,.2,1)}
+.pc .p-img.tilt .cut{transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .8s ease,filter .5s,left .14s linear,bottom .14s linear}
+.pc .glare{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;transition:opacity .45s;
+  background:radial-gradient(circle at var(--gx,50%) var(--gy,35%),rgba(255,246,222,.85),rgba(240,204,120,.22) 32%,rgba(240,204,120,0) 62%)}
+.pc .p-img.tilt .glare{opacity:1}
+@media (hover:none){.pc .p-img.tilt .glare{opacity:.55}}
+/* 2. heart burst */
+@keyframes mnsBeat{0%{transform:scale(1)}30%{transform:scale(1.35)}55%{transform:scale(.88)}75%{transform:scale(1.08)}100%{transform:scale(1)}}
+.wish.beat svg,.wish2.beat svg{animation:mnsBeat .55s cubic-bezier(.2,.8,.2,1)}
+.hp{position:fixed;width:11px;height:11px;pointer-events:none;z-index:200;
+  background:radial-gradient(circle,#FFF7DC 0 16%,#E8C25A 42%,#C9952B 62%,transparent 72%);
+  clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%)}
+.hp.d{width:6px;height:6px;border-radius:50%;clip-path:none;background:var(--burgundy)}
+/* 6. fly to wishlist */
+.flyer{position:fixed;z-index:200;pointer-events:none;object-fit:contain;filter:drop-shadow(0 12px 14px rgba(89,13,32,.25))}
+@keyframes mnsBump{0%,100%{transform:scale(1)}40%{transform:scale(1.28)}70%{transform:scale(.92)}}
+.ic.bump svg,.ic.bump .n{animation:mnsBump .5s cubic-bezier(.2,.8,.2,1)}
+/* 3. colour swatch preview */
+.sw{padding-left:4px}
+.sw i{position:relative;cursor:pointer;transition:transform .2s,box-shadow .2s}
+.sw i::after{content:"";position:absolute;inset:-5px}
+.sw i.act{transform:scale(1.2);box-shadow:inset 0 0 0 1px rgba(89,13,32,.2),0 0 0 2px var(--white),0 0 0 3px var(--burgundy)}
+/* 4. gold gleam on the % off badge */
+.pr .off{position:relative;overflow:hidden;isolation:isolate}
+.pr .off::after{content:"";position:absolute;top:-2px;bottom:-2px;left:0;width:55%;pointer-events:none;
+  background:linear-gradient(100deg,transparent 10%,rgba(232,194,90,.55) 38%,rgba(255,248,225,.95) 50%,rgba(232,194,90,.55) 62%,transparent 90%);
+  transform:translateX(-160%) skewX(-20deg);animation:mnsGleam 4.4s ease-in-out infinite;animation-delay:var(--gd,0s)}
+@keyframes mnsGleam{0%,72%{transform:translateX(-160%) skewX(-20deg)}100%{transform:translateX(280%) skewX(-20deg)}}
+/* 5. headings: words rise in, gold line draws under */
+.hw{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.16em;margin-bottom:-.16em}
+.hw>span{display:inline-block;transform:translateY(110%);transition:transform .85s cubic-bezier(.2,.8,.2,1)}
+.hrise.hin .hw>span{transform:none}
+.sec-h h2.hrise::after,.center>h2.hrise::after{content:"";display:block;width:64px;height:2px;margin-top:12px;border-radius:2px;
+  background:linear-gradient(90deg,#C9952B,#E8C25A,#C9952B);transform:scaleX(0);transform-origin:left;transition:transform 1s cubic-bezier(.2,.8,.2,1) .35s}
+.center>h2.hrise::after{margin-left:auto;margin-right:auto;transform-origin:center}
+.hrise.hin::after{transform:scaleX(1)!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}html{scroll-behavior:auto}.pc.mv{opacity:1;transform:none}}
 </style>
 </head>
@@ -632,11 +675,11 @@ function card(p, only) {
   const f0 = frames[0], img0 = f0 ? f0.i : imgs[0];
   const ready = f0 ? f0.c : only ? only.cutout : (p.variants.find(x => x.cutout) || {}).cutout;
   return `<a class="pc${slide || isCombo ? " mv" : ""}" href="#/product/${esc(p.id)}${only ? "/" + esc(only.sku.toLowerCase()) : ""}">
-    <div class="p-img"${slide ? ` data-frames="${esc(JSON.stringify(frames))}"` : ""}${ready ? ` data-ready="${esc(ready)}"` : img0 ? ` data-cut="${esc(img0)}"` : ""}><div class="tile">${img0 ? `<img class="flat" src="${esc(img0)}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}
+    <div class="p-img"${slide ? ` data-frames="${esc(JSON.stringify(frames))}"` : ""}${ready ? ` data-ready="${esc(ready)}"` : img0 ? ` data-cut="${esc(img0)}"` : ""}><div class="tile">${img0 ? `<img class="flat" src="${esc(img0)}" alt="${esc(p.name)}" loading="lazy">` : `<span class="ph">${GEM}</span>`}${badge}<i class="glare"></i>
       <button class="wish" data-wish="${esc(p.id)}" aria-label="Save ${esc(p.name)}" aria-pressed="${wish.includes(p.id)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.2 11C19 15.6 12 20 12 20Z"/></svg></button></div><img class="cut" alt="" aria-hidden="true">${sparkle ? `<i class="shine"></i><b class="spk s1"></b><b class="spk s2"></b><b class="spk s3"></b><b class="spk s4"></b>` : ""}</div>
     <h3>${esc(p.name)}${only && only.combo ? " – Combo" : ""}</h3>
     <div class="pr">${multiPrice ? '<span style="color:var(--muted);font-size:13px">From</span>' : ""}<b>${rupee(v.price)}</b>${v.mrp ? `<s>${rupee(v.mrp)}</s><span class="off">${off}% off</span>` : ""}</div>
-    ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map(x => `<i title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
+    ${!only && p.variants.length > 1 ? `<div class="sw">${p.variants.slice(0, 5).map((x, k) => `<i data-v="${k}" data-img="${esc((x.images || [])[0] || "")}" data-c="${esc(x.cutout || "")}" title="${esc(x.label)}" style="background:${swatch(x)}"></i>`).join("")}<small>${p.variants.length} options</small></div>` : ""}
   </a>`;
 }
 
@@ -1019,19 +1062,29 @@ function watchMotion() {
 }
 // fade the card photo through the pair and each colour
 function swapFrame(box) {
-  if (box._busy) return; let fr; try { fr = box._fr || (box._fr = JSON.parse(box.dataset.frames)); } catch (e) { return; }
+  if (box._busy || box._hold) return; let fr; try { fr = box._fr || (box._fr = JSON.parse(box.dataset.frames)); } catch (e) { return; }
   if (fr.length < 2) return;
-  const n = ((box._fi || 0) + 1) % fr.length, f = fr[n]; box._busy = 1;
-  const done = () => { box._fi = n; box._busy = 0; };
+  const n = ((box._fi || 0) + 1) % fr.length; showFrame(box, fr[n], n);
+}
+function showFrame(box, f, n) {
+  if (box._busy) { box._pend = [f, n]; return; }
+  if (!f || !f.i || box._cur === f.i) { if (n != null) box._fi = n; markSw(box, f); return; }
+  box._busy = 1;
+  const done = ok => { if (n != null) box._fi = n; if (ok) box._cur = f.i; box._busy = 0; markSw(box, f);
+    if (box._pend) { const q = box._pend; box._pend = null; showFrame(box, q[0], q[1]); } };
   const fade = (sel, src) => {
     const old = box.querySelector(sel + ":not(.gone)"); if (!old) return done();
     const nu = old.cloneNode(); nu.classList.add("gone"); nu.removeAttribute("loading");
-    nu.onload = () => requestAnimationFrame(() => { nu.classList.remove("gone"); old.classList.add("gone"); setTimeout(() => old.remove(), 900); done(); });
+    nu.onload = () => requestAnimationFrame(() => { nu.classList.remove("gone"); old.classList.add("gone"); setTimeout(() => old.remove(), 900); done(1); });
     nu.onerror = () => { nu.remove(); done(); };
     nu.src = src; old.after(nu);
   };
-  if (box.classList.contains("cutready")) (f.c ? Promise.resolve(f.c) : cutout(f.i)).then(src => fade(".cut", src)).catch(done);
+  if (box.classList.contains("cutready")) (f.c ? Promise.resolve(f.c) : cutout(f.i)).then(src => fade(".cut", src)).catch(() => done());
   else fade(".flat", f.i);
+}
+function markSw(box, f) {
+  const pc = box.closest(".pc"); if (!pc || !f || f.v == null) return;
+  pc.querySelectorAll(".sw i[data-v]").forEach(i => i.classList.toggle("act", Number(i.dataset.v) === f.v));
 }
 if (!RM) setInterval(() => {
   if (document.hidden) return; const t = Date.now();
@@ -1041,12 +1094,118 @@ if (!RM) setInterval(() => {
   });
 }, 400);
 
+/* ===== motion round 2 ===== */
+// 1. tilt toward the mouse; jewel moves more than the card; glare follows the cursor
+function tiltTo(b, x, y) {
+  const st = b.style;
+  st.setProperty("--rx", (-y * 9).toFixed(2) + "deg"); st.setProperty("--ry", (x * 11).toFixed(2) + "deg");
+  st.setProperty("--px", (x * 14).toFixed(1) + "px"); st.setProperty("--py", (y * 10).toFixed(1) + "px");
+  st.setProperty("--gx", ((x + .5) * 100).toFixed(1) + "%"); st.setProperty("--gy", ((y + .5) * 100).toFixed(1) + "%");
+}
+function tiltReset(b) { ["--rx", "--ry", "--px", "--py"].forEach(k => b.style.removeProperty(k)); b.classList.remove("tilt"); }
+if (!RM && canHover) {
+  let tb = null, te = null, tr = 0;
+  document.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse") return;
+    const b = e.target.closest && e.target.closest(".pc .p-img");
+    if (tb && tb !== b) { tiltReset(tb); tb = null; }
+    if (!b) return; tb = b; te = e; b.classList.add("tilt");
+    if (!tr) tr = requestAnimationFrame(() => { tr = 0; if (!tb) return; const r = tb.getBoundingClientRect();
+      tiltTo(tb, Math.max(-.5, Math.min(.5, (te.clientX - r.left) / r.width - .5)), Math.max(-.5, Math.min(.5, (te.clientY - r.top) / r.height - .5))); });
+  }, { passive: true });
+  document.addEventListener("mouseout", e => { if (!e.relatedTarget && tb) { tiltReset(tb); tb = null; } });
+}
+// phones: cards tilt gently as you scroll past them
+const tiltVis = new Set();
+const tiltIO = !RM && !canHover && "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => {
+  if (en.isIntersecting) { tiltVis.add(en.target); en.target.classList.add("tilt"); } else { tiltVis.delete(en.target); tiltReset(en.target); } })) : null;
+if (tiltIO) { let raf = 0;
+  const upd = () => { raf = 0; const H = innerHeight, W = innerWidth; tiltVis.forEach(b => { const r = b.getBoundingClientRect();
+    tiltTo(b, Math.max(-.5, Math.min(.5, ((r.left + r.width / 2) / W - .5))) * .7, Math.max(-.5, Math.min(.5, ((r.top + r.height / 2) / H - .5))) * .8); }); };
+  addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(upd); }, { passive: true, capture: true });
+}
+// 2. heart pops and throws out gold sparkles
+function heartBurst(btn) {
+  btn.classList.remove("beat"); void btn.offsetWidth; btn.classList.add("beat"); setTimeout(() => btn.classList.remove("beat"), 600);
+  const r = btn.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+  for (let i = 0; i < 12; i++) {
+    const s = document.createElement("i"); s.className = "hp" + (i % 3 === 2 ? " d" : ""); s.style.left = cx + "px"; s.style.top = cy + "px"; document.body.appendChild(s);
+    const a = i / 12 * Math.PI * 2 + Math.random() * .4, d = 24 + Math.random() * 22;
+    s.animate([{ transform: "translate(-50%,-50%) scale(.3) rotate(0deg)", opacity: 1 },
+      { transform: `translate(calc(-50% + ${(Math.cos(a) * d).toFixed(1)}px),calc(-50% + ${(Math.sin(a) * d).toFixed(1)}px)) scale(1) rotate(90deg)`, opacity: 0 }],
+      { duration: 650 + Math.random() * 250, easing: "cubic-bezier(.2,.8,.2,1)" }).onfinish = () => s.remove();
+  }
+}
+// 6. the saved piece flies up to the wishlist heart, then the count bumps
+function flyToWish(btn) {
+  const target = document.querySelector('header a.ic[href="#/wishlist"]'); if (!target) return;
+  const bump = () => { target.classList.remove("bump"); void target.offsetWidth; target.classList.add("bump"); setTimeout(() => target.classList.remove("bump"), 550); };
+  const pc = btn.closest(".pc");
+  const src = pc ? (pc.querySelector(".p-img.cutready .cut:not(.gone)") || pc.querySelector(".tile .flat:not(.gone)")) : document.querySelector("#galMain img");
+  const a = src && src.src ? src.getBoundingClientRect() : null;
+  if (!a || !a.width) return setTimeout(bump, 300);
+  const b = target.getBoundingClientRect(), f = document.createElement("img"); f.src = src.src; f.className = "flyer"; f.alt = "";
+  Object.assign(f.style, { left: a.left + "px", top: a.top + "px", width: a.width + "px", height: a.height + "px" }); document.body.appendChild(f);
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + b.height / 2 - (a.top + a.height / 2);
+  f.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 },
+    { transform: `translate(${(dx * .45).toFixed(0)}px,${(dy * .45 - 70).toFixed(0)}px) scale(.5)`, opacity: .95, offset: .5 },
+    { transform: `translate(${dx.toFixed(0)}px,${dy.toFixed(0)}px) scale(.05)`, opacity: .4 }],
+    { duration: 900, easing: "cubic-bezier(.55,0,.35,1)" }).onfinish = () => { f.remove(); bump(); };
+}
+// 3. hover (or tap on phones) a colour dot to see that colour
+function previewSw(s, hold) {
+  const box = s.closest(".pc") && s.closest(".pc").querySelector(".p-img"); if (!box) return;
+  const v = Number(s.dataset.v); let fr = []; try { fr = box._fr || (box._fr = JSON.parse(box.dataset.frames || "[]")); } catch (e) {}
+  const n = fr.findIndex(x => x.v === v), f = n >= 0 ? fr[n] : { i: s.dataset.img, c: s.dataset.c, v };
+  box._hold = 1; clearTimeout(box._ht); if (hold) box._ht = setTimeout(() => { box._hold = 0; box._next = Date.now() + 2600; }, hold);
+  if (f.i) showFrame(box, f, n >= 0 ? n : null); else markSw(box, f);
+}
+if (canHover) {
+  document.addEventListener("pointerover", e => { const s = e.target.closest && e.target.closest(".sw i[data-v]"); if (s) previewSw(s); });
+  document.addEventListener("pointerout", e => { const sw = e.target.closest && e.target.closest(".sw");
+    if (sw && !sw.contains(e.relatedTarget)) { const box = sw.closest(".pc").querySelector(".p-img"); box._hold = 0; box._next = Date.now() + 2600; } });
+}
+// 5. headings: words rise in one by one, gold line draws underneath
+const headIO = !RM && "IntersectionObserver" in window ? new IntersectionObserver(es => es.forEach(en => {
+  if (en.isIntersecting) { en.target.classList.add("hin"); headIO.unobserve(en.target); } }), { rootMargin: "0px 0px -8% 0px" }) : null;
+function splitHeads() {
+  if (!headIO) return;
+  document.querySelectorAll(".sec-h h2:not([data-hs]),.center>h2:not([data-hs]),.panel h2:not([data-hs])").forEach(h => {
+    h.dataset.hs = 1; if (h.children.length) return; const t = h.textContent.trim(); if (!t) return;
+    h.setAttribute("aria-label", t);
+    h.innerHTML = t.split(/\s+/).map((w, i) => `<span class="hw" aria-hidden="true"><span style="transition-delay:${i * 90}ms">${esc(w)}</span></span>`).join(" ");
+    h.classList.add("hrise"); headIO.observe(h);
+  });
+}
+// 7. arrows: cards slide in one after another
+function railCascade(el, d, before) {
+  const max = el.scrollWidth - el.clientWidth, to = Math.max(0, Math.min(max, before + el.clientWidth * 0.8 * d));
+  if (Math.abs(to - before) < 2) { el.animate([{ transform: "none" }, { transform: `translateX(${-d * 16}px)` }, { transform: "none" }], { duration: 420, easing: "ease-out" }); return; }
+  const er = el.getBoundingClientRect(); let k = 0;
+  [...el.children].forEach(c => { const cr = c.getBoundingClientRect(), x = cr.left - er.left + before, half = cr.width / 2;
+    const vis = p => x - p > -half && x - p + cr.width < el.clientWidth + half;
+    if (vis(to) && !vis(before)) c.animate([{ transform: `translateX(${d * 70}px)`, opacity: 0 }, { transform: "none", opacity: 1 }],
+      { duration: 700, delay: k++ * 90, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" }); });
+}
+// wire up new cards / headings as pages render
+function watchMotion2() {
+  document.querySelectorAll(".pc .p-img:not([data-m2])").forEach(b => { b.dataset.m2 = 1; if (tiltIO) tiltIO.observe(b);
+    try { const fr = b._fr || (b._fr = JSON.parse(b.dataset.frames || "[]")); if (fr[0]) { b._cur = fr[0].i; markSw(b, fr[0]); } } catch (e) {} });
+  document.querySelectorAll(".pr .off:not([data-g])").forEach(o => { o.dataset.g = 1; o.style.setProperty("--gd", (Math.random() * 4).toFixed(2) + "s"); });
+  splitHeads();
+}
+new MutationObserver(watchMotion2).observe(document.body, { childList: true, subtree: true });
+watchMotion2();
+
 /* ===== interactions ===== */
 document.addEventListener("click", e => {
   const w = e.target.closest("[data-wish]");
-  if (w) { e.preventDefault(); const id = w.dataset.wish; wish = wish.includes(id) ? wish.filter(x => x !== id) : [...wish, id]; store.set("mns_wish", wish);
+  if (w) { e.preventDefault(); const id = w.dataset.wish, adding = !wish.includes(id); wish = adding ? [...wish, id] : wish.filter(x => x !== id); store.set("mns_wish", wish);
+    if (adding && !RM) { heartBurst(w); flyToWish(w); }
     document.querySelectorAll(`[data-wish="${CSS.escape(id)}"]`).forEach(b => b.setAttribute("aria-pressed", wish.includes(id))); $("wishN").textContent = wish.length; $("wishN").hidden = !wish.length; }
-  const r = e.target.closest("[data-rail]"); if (r) { const el = $(r.dataset.rail); el.scrollBy({ left: el.clientWidth * 0.8 * Number(r.dataset.d), behavior: "smooth" }); }
+  const sw = e.target.closest(".sw i[data-v]"); if (sw && !canHover) { e.preventDefault(); previewSw(sw, 4000); return; }
+  const r = e.target.closest("[data-rail]"); if (r) { const el = $(r.dataset.rail), d = Number(r.dataset.d), before = el.scrollLeft;
+    el.scrollBy({ left: el.clientWidth * 0.8 * d, behavior: "smooth" }); if (!RM) railCascade(el, d, before); }
 });
 $("menuBtn").addEventListener("click", () => { const o = $("menu").classList.toggle("open"); $("menuBtn").setAttribute("aria-expanded", o); });
 let ai = 0;
