@@ -2232,7 +2232,10 @@ function renderOrders() {
 $('oTabs').addEventListener('click', e => { const b = e.target.closest('[data-otab]'); if (b) go('orders/' + b.dataset.otab); });
 ['oSearch'].forEach(id => $(id).addEventListener('input', renderOrders));
 $('oRefresh').addEventListener('click', e => busy(e.currentTarget, 'Checking…', async () => {
-  if (isAdmin()) { const r = await api('amzImportOrders', {}); if (r.error) throw new Error(r.error); }
+  if (isAdmin()) {
+    const r = await api('amzImportOrders', {}); if (r.error) throw new Error(r.error);
+    const st = await api('amzRefreshStatus', {}); if (st.error) throw new Error(st.error);
+  }
   await refreshAll(); toast('Orders updated');
 }));
 $('oList').addEventListener('click', e => {

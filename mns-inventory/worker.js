@@ -1003,6 +1003,33 @@ async function amzImportOrders(env, db) {
   return result;
 }
 
+// Re-check status + Easy Ship stage of the last 30 days of orders (orders Amazon no longer "updates" still move to Delivered)
+//   POST ?action=amzRefreshStatus  (admin; also runs hourly)
+async function amzRefreshStatus(env, db) {
+  if (spMissing(env).length) return { error: 'Amazon keys are not set' };
+  const after = new Date(Date.now() - 30 * 864e5).toISOString();
+  const { results: known } = await db.prepare('SELECT order_id FROM amz_order_meta').all();
+  const have = new Set(known.map(r => r.order_id));
+  let next = '', guard = 0, updated = 0;
+  do {
+    const q = next ? `NextToken=${encodeURIComponent(next)}&MarketplaceIds=${SP_MARKETPLACE}`
+      : `MarketplaceIds=${SP_MARKETPLACE}&CreatedAfter=${encodeURIComponent(after)}`;
+    const r = await spCall(env, 'GET', '/orders/v0/orders?' + q);
+    if (!r.ok) throw new Error('Amazon orders: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300));
+    for (const o of ((r.data.payload || {}).Orders || [])) {
+      if (!have.has(o.AmazonOrderId)) continue; // new orders are added by the importer
+      await db.prepare(`UPDATE amz_order_meta SET easy_ship = COALESCE(?, easy_ship),
+          status = CASE WHEN shipped_at IS NOT NULL AND ? IN ('Unshipped','PartiallyShipped') THEN status ELSE ? END, updated_at = datetime('now')
+        WHERE order_id = ?`).bind(o.EasyShipShipmentStatus || null, o.OrderStatus || '', o.OrderStatus || '', o.AmazonOrderId).run();
+      updated++;
+    }
+    next = (r.data.payload || {}).NextToken || '';
+    if (next) await sleep(1100);
+  } while (next && ++guard < 10);
+  await kvSet(db, 'status_refreshed', new Date().toISOString());
+  return { updated };
+}
+
 // ---- new listing family from MNS Operations text + a live template family ----
 const TEXT = v => [{ value: v, language_tag: 'en_IN', marketplace_id: SP_MARKETPLACE }];
 const OWN_KEYS = ['item_name', 'bullet_point', 'product_description', 'generic_keyword', 'title_differentiation', 'color',
@@ -1411,6 +1438,8 @@ export default {
       await refreshAmzSnapshot(env, env.DB).catch(() => {});
       await amzImportOrders(env, env.DB).catch(e => kvSet(env.DB, 'orders_last',
         JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) })));
+      const last = await kvGet(env.DB, 'status_refreshed').catch(() => null);
+      if (!last || Date.now() - new Date(last).getTime() > 55 * 60000) await amzRefreshStatus(env, env.DB).catch(() => {});
       await trafficCron(env, env.DB).catch(() => {});
     })());
   },
@@ -1494,6 +1523,7 @@ export default {
         case 'amzPushPrice': return amzPushPrice(env, db, body);
         case 'amzSyncStock': return json({ ok: true, results: await syncFamilies(env, db, body.sku ? [body.sku] : null) });
         case 'amzImportOrders': return json({ ok: true, ...(await amzImportOrders(env, db)) });
+        case 'amzRefreshStatus': return json({ ok: true, ...(await amzRefreshStatus(env, db)) });
         case 'amzListFamily': return amzListFamily(env, db, body, user);
         case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
         case 'amzImportPhotos': return amzImportPhotos(env, db, body);
