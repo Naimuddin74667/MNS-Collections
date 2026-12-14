@@ -839,6 +839,9 @@ const isAmzParent = item => {
   return !!(pl && pl[0] && pl[0].value === 'parent');
 };
 
+// Handling time (days) sent with every stock sync and new listing. 0 = same-day dispatch (orders before Amazon's cut-off, default 2 PM).
+const HANDLING_DAYS = 0;
+
 // Patches for price and/or quantity, keeping the rest of Amazon's offer as it is
 function offerPatches(item, { price, mrp, qty }) {
   const a = (item && item.attributes) || {};
@@ -857,7 +860,7 @@ function offerPatches(item, { price, mrp, qty }) {
   if (qty != null) {
     const fa = (a.fulfillment_availability || []).find(x => !x.fulfillment_channel_code || x.fulfillment_channel_code === 'DEFAULT') || {};
     patches.push({ op: 'replace', path: '/attributes/fulfillment_availability',
-      value: [{ ...clone(fa), fulfillment_channel_code: 'DEFAULT', quantity: Math.max(0, Math.round(qty)) }] });
+      value: [{ ...clone(fa), fulfillment_channel_code: 'DEFAULT', quantity: Math.max(0, Math.round(qty)), lead_time_to_ship_max_days: HANDLING_DAYS }] });
   }
   return patches;
 }
