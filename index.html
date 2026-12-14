@@ -112,6 +112,8 @@ nav.menu .soon{font-size:9px;letter-spacing:.1em;background:var(--blush);color:v
 .cat:hover .c-img{transform:translateY(-4px);box-shadow:0 14px 30px rgba(89,13,32,.12)}
 .cat .c-img img{width:100%;height:100%;object-fit:cover}
 .cat .c-img svg{width:46%;height:46%;color:var(--burgundy)}
+.cat .c-img.gem{background:var(--burgundy)}
+.cat .c-img.gem svg{width:44%;height:auto;color:var(--blush)}
 .cat h3{font-family:var(--sans);font-size:14px;letter-spacing:.12em;text-transform:uppercase;font-weight:500;color:var(--ink);margin-top:12px}
 .cat small{display:block;color:var(--muted);font-size:12px}
 
@@ -708,7 +710,7 @@ function render() {
   $("menuList").innerHTML = `<li><a href="#/shop">Shop all</a></li>` + order.map(k => `<li><a href="#/shop/${esc(k)}">${esc(cats.get(k).name)}</a></li>`).join("") +
     `<li><a href="#/shop/combo">Combos</a></li><li><a href="#/shop?max=299">Under ₹299</a></li><li><a href="#/gifting">Gifting<span class="soon">SOON</span></a></li><li><a href="#/about">Our story</a></li>`;
   $("cats").innerHTML = order.map(k => { const c = cats.get(k); return `<a class="cat" href="#/shop/${esc(k)}"><div class="c-img">${c.img ? `<img src="${esc(c.img)}" alt="" loading="lazy">` : iconFor(k)}</div><h3>${esc(c.name)}</h3><small>${c.n} design${c.n > 1 ? "s" : ""}</small></a>`; }).join("")
-    + `<a class="cat" href="#/shop/combo"><div class="c-img" style="background:var(--burgundy);color:var(--blush)"><span style="width:44%">${GEM}</span></div><h3>Combos</h3><small>Best value</small></a>`;
+    + `<a class="cat" href="#/shop/combo"><div class="c-img gem">${GEM}</div><h3>Combos</h3><small>Best value</small></a>`;
   $("ftCats").innerHTML = `<li><a href="#/shop">All jewellery</a></li>` + order.map(k => `<li><a href="#/shop/${esc(k)}">${esc(cats.get(k).name)}</a></li>`).join("") + `<li><a href="#/shop/combo">Combos</a></li>`;
   // rails
   const inStock = PRODUCTS.filter(p => stockOf(p).s !== "out");
@@ -748,14 +750,20 @@ function heroCombos() {
 function startHero(slides) {
   const box = $("heroImg"), dots = document.querySelector(".dots-nav"), tag = $("heroTag"), tag0 = tag.innerHTML;
   if (!slides.length) { box.innerHTML = `<span style="width:40%;color:var(--burgundy)">${GEM}</span>`; dots.hidden = true; return; }
-  let i = 0;
+  let i = 0, seq = 0;
   box.classList.toggle("prod", !BANNERS.length);
   box.innerHTML = `<a class="hero-link" aria-label="Shop this combo"><i class="shine"></i></a>`;
   const link = box.firstChild;
   const show = () => {
-    const s = slides[i], old = link.querySelector("img.on"), im = new Image();
+    const s = slides[i], my = ++seq, im = new Image();
     im.alt = s.name ? s.name + " combo" : "MNS Collections jewellery"; im.className = (s.cut ? "cut-hero" : "") + " hs";
-    im.onload = () => requestAnimationFrame(() => { im.classList.add("on"); if (old) { old.classList.remove("on"); setTimeout(() => old.remove(), 900); } });
+    // only the newest slide may show; every other photo fades out and is removed (stops photos piling up after the tab was in the background)
+    im.onload = () => requestAnimationFrame(() => {
+      if (my !== seq) { im.remove(); return; }
+      link.querySelectorAll("img.hs").forEach(o => { if (o !== im) { o.classList.remove("on"); setTimeout(() => o.remove(), 900); } });
+      im.classList.add("on");
+    });
+    im.onerror = () => im.remove();
     im.src = s.img; link.insertBefore(im, link.firstChild);
     if (s.href) link.href = s.href; else link.removeAttribute("href");
     box.classList.toggle("combo", !!s.cut);
@@ -764,7 +772,7 @@ function startHero(slides) {
     dots.innerHTML = slides.map((_, j) => `<button class="${j === i ? "on" : ""}" data-hero="${j}" aria-label="Slide ${j + 1}"></button>`).join("");
   };
   dots.hidden = slides.length < 2; dots.removeAttribute("aria-hidden"); show();
-  const next = () => { i = (i + 1) % slides.length; show(); };
+  const next = () => { if (document.hidden) return; i = (i + 1) % slides.length; show(); };
   clearInterval(heroT); if (slides.length > 1 && !RM) heroT = setInterval(next, 5000);
   dots.onclick = e => { const b = e.target.closest("[data-hero]"); if (b) { i = Number(b.dataset.hero); show(); clearInterval(heroT); if (slides.length > 1 && !RM) heroT = setInterval(next, 6000); } };
 }
