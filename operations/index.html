@@ -245,6 +245,23 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .pv-head .tx{flex:1;min-width:200px}
 .pv-head h1{font-family:var(--serif);font-size:30px;margin:0;color:var(--accent);line-height:1.1}
 .pv-head .meta{color:var(--muted);font-size:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.oc{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:12px}
+.oc .oh{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:8px}
+.oc .oh a{font-weight:600;font-size:14px}
+.oc .oh .grow{flex:1}
+.oc .tag{font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.oc .tag.es{border-color:var(--accent);color:var(--accent)}
+.oc .it{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line2)}
+.oc .it img,.oc .it .noimg{width:84px;height:84px;border-radius:10px;object-fit:cover;background:var(--surface2);flex:none;cursor:zoom-in}
+.oc .it .noimg{display:grid;place-items:center;color:var(--muted);font-size:26px;cursor:default}
+.oc .it .tx{flex:1;min-width:0}
+.oc .it .tx b{display:block;font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.oc .it .tx small{color:var(--muted);display:block}
+.oc .it .qty{font-size:22px;font-weight:700;color:var(--accent);flex:none;text-align:center;min-width:52px}
+.oc .it .qty small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
+.oc .of{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;border-top:1px solid var(--line2);padding-top:10px}
+.oc .of .grow{flex:1;color:var(--muted);font-size:13px}
+#oZoom img{max-width:100%;max-height:80vh;display:block;margin:auto;border-radius:10px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
 .tabs button{background:none;border:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;display:flex;gap:6px;align-items:center}
 .tabs button.active{color:var(--accent);border-bottom-color:var(--accent);font-weight:500}
@@ -630,6 +647,19 @@ img,canvas,video,svg{max-width:100%}
         <div class="panel"><div id="movementTable"></div></div>
       </div>
 
+      <!-- Orders -->
+      <div data-view="orders" class="hidden">
+        <div class="page-h"><h1>Orders</h1><span class="grow"></span>
+          <button class="btn" id="oRefresh"><i class="ti ti-refresh"></i> Refresh</button></div>
+        <div class="tabs" id="oTabs"></div>
+        <div class="toolbar">
+          <input id="oSearch" class="grow" placeholder="Search order ID or SKU…">
+          <select id="oShipFilter" class="hidden"><option value="">All shipped</option><option value="transit">In transit</option><option value="delivered">Delivered</option><option value="problem">Returns / problems</option></select>
+        </div>
+        <p class="muted" id="oSummary" style="margin:0 0 10px"></p>
+        <div id="oList"></div>
+      </div>
+
       <!-- Sales -->
       <div data-view="sales" class="hidden">
         <div class="page-h"><h1>Sales</h1><span class="grow"></span>
@@ -890,6 +920,9 @@ img,canvas,video,svg{max-width:100%}
     </div>
   </form>
 </div>
+
+<div class="modal-bg hidden" id="oZoom"><div class="modal"><img id="oZoomImg" alt=""><p class="muted" id="oZoomCap" style="text-align:center;margin:8px 0 0"></p>
+  <div class="foot"><button type="button" class="btn" data-close>Close</button></div></div></div>
 
 <datalist id="catList"></datalist>
 
@@ -1208,11 +1241,11 @@ $('logoutBtn').addEventListener('click', async () => {
 });
 
 // ===================== APP SHELL & NAVIGATION =====================
-const NAV = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'],
+const NAV = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'],
   ['sales', 'ti-receipt', 'Sales'], ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'], ['traffic', 'ti-eye', 'Traffic'],
   ['pricing', 'ti-calculator', 'Pricing'], ['labels', 'ti-printer', 'Label Fitter'], ['settings', 'ti-settings', 'Settings']];
-const BOTTOM = [['home', 'ti-home', 'Home'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'], ['sales', 'ti-receipt', 'Sales']];
-const VIEWS = ['home', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
+const BOTTOM = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['products', 'ti-diamond', 'Products'], ['sales', 'ti-receipt', 'Sales']];
+const VIEWS = ['home', 'orders', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
 
 function renderNav() {
   $('sideNav').innerHTML = NAV.filter(n => !n[3] || isAdmin()).map(([k, ic, l]) =>
@@ -1251,6 +1284,7 @@ function route() {
   if (t === 'home') renderHome();
   if (t === 'product') openProductPage(a, b || 'overview');
   if (t === 'stock') { if (a) qeStart(a, b); }
+  if (t === 'orders') { if (['new', 'packed', 'shipped'].includes(a)) oTab = a; renderOrders(); }
   if (t === 'sales') { if (a === 'toship') $('sStatus').value = 'toship'; renderSales(); }
   if (t === 'channels') { if (!azData) loadAmazonBoard(); else renderAmazonBoard(); }
   if (t === 'reports') renderReports();
@@ -1288,6 +1322,7 @@ function renderAll() {
   renderProducts(); renderMovements(); fillPricingProducts(); renderPricing(); qeRefresh();
   if (curView === 'home') renderHome();
   if (curView === 'sales') renderSales();
+  if (curView === 'orders') renderOrders();
   if (curView === 'reports') renderReports();
   if (curView === 'product' && pvFam) renderProductPage();
   updateCounts();
@@ -1389,7 +1424,7 @@ function todoItems() {
     const now = Date.now(), late = toShip.filter(o => o.ship_by && new Date(o.ship_by).getTime() < now);
     const next = toShip.map(o => o.ship_by).filter(Boolean).sort()[0];
     items.push({ sev: late.length ? 'bad' : 'warn', ic: 'ti-truck', t: `${toShip.length} Amazon order${toShip.length > 1 ? 's' : ''} to ship`,
-      s: late.length ? `${late.length} past the ship-by date` : next ? 'Ship by ' + fmtDT(next) : '', b: 'Ship', go: 'sales/toship' });
+      s: late.length ? `${late.length} past the ship-by date` : next ? 'Ship by ' + fmtDT(next) : '', b: 'Pack', go: 'orders/new' });
   }
   const pend = amzOrderList.filter(o => o.status === 'Pending');
   if (pend.length) items.push({ sev: 'info', ic: 'ti-clock', t: `${pend.length} Amazon order${pend.length > 1 ? 's' : ''} pending payment`, s: 'Stock is already reserved. Ship once Amazon confirms.', b: 'View', go: 'sales' });
@@ -1455,6 +1490,7 @@ $('todoList').addEventListener('click', e => { const b = e.target.closest('[data
 document.addEventListener('click', e => { const f = e.target.closest('#homeFams [data-fam], #homeTop [data-fam]'); if (f) go('product/' + f.dataset.fam); });
 $('homeAmz').addEventListener('click', e => busy(e.currentTarget, 'Checking…', () => loadAmazonBoard()));
 function updateCounts() {
+  setCount('orders', amzOrderList.filter(o => orderBucket(o) === 'new').length);
   setCount('sales', amzOrderList.filter(o => TO_SHIP.includes(o.status)).length);
   setCount('home', me ? todoItems().filter(i => i.sev === 'bad').length : 0);
 }
@@ -2103,19 +2139,117 @@ $('sImport').addEventListener('click', e => busy(e.currentTarget, 'Checking…',
 let shipId = '';
 $('salesTable').addEventListener('click', e => {
   const b = e.target.closest('[data-ship]'); if (!b) return;
-  shipId = b.dataset.ship;
+  openShipModal(b.dataset.ship);
+});
+function openShipModal(id) {
+  shipId = id;
   const m = amzOrderList.find(o => o.order_id === shipId);
   $('shOrder').textContent = `Amazon order ${shipId}` + (m ? ' · ' + m.items.map(i => i.sku + ' ×' + i.qty).join(', ') : '');
   $('shAwb').value = ''; $('shDate').value = todayStr();
   try { $('shCarrier').value = localStorage.getItem('mns_last_carrier') || ''; } catch (err) {}
   $('shipModal').classList.remove('hidden'); ($('shCarrier').value ? $('shAwb') : $('shCarrier')).focus();
-});
+}
 $('shipForm').addEventListener('submit', e => {
   e.preventDefault();
   busy($('shSave'), 'Sending…', async () => {
     await api('amzConfirmShipment', { order_id: shipId, carrier: $('shCarrier').value.trim(), tracking: $('shAwb').value.trim(), ship_date: $('shDate').value });
     try { localStorage.setItem('mns_last_carrier', $('shCarrier').value.trim()); } catch (err) {}
     closeModals(); toast('Marked shipped on Amazon ✓'); await refreshAll();
+  });
+});
+
+// ===================== ORDERS (New → Packed → Shipped) =====================
+// Easy Ship statuses from Amazon (EasyShipShipmentStatus). Empty = Self Ship order.
+const ES_WAITING = ['PendingSchedule', 'PendingPickUp', 'PendingDropOff', 'LabelCanceled'];
+const ES_PACKED = ['PendingPickUp', 'PendingDropOff'];
+const ES_PROBLEM = ['RejectedByBuyer', 'Undeliverable', 'ReturningToSeller', 'ReturnedToSeller', 'Lost', 'Damaged', 'OutForDelivery_Failed'];
+const ES_LABEL = { PendingSchedule: 'Pickup not scheduled', PendingPickUp: 'Waiting for pickup', PendingDropOff: 'Waiting for drop-off',
+  LabelCanceled: 'Label cancelled', PickedUp: 'Picked up', DroppedOff: 'Dropped off', AtOriginFC: 'At Amazon hub', AtDestinationFC: 'At destination hub',
+  OutForDelivery: 'Out for delivery', Delivered: 'Delivered', RejectedByBuyer: 'Rejected by buyer', Undeliverable: 'Undeliverable',
+  ReturningToSeller: 'Returning to us', ReturnedToSeller: 'Returned to us', Lost: 'Lost', Damaged: 'Damaged' };
+let oTab = 'new';
+function orderBucket(o) {
+  const s = o.status, es = o.easy_ship || '';
+  if (s === 'Canceled' || s === 'Unfulfillable') return null;
+  if (s === 'Shipped' || (es && !ES_WAITING.includes(es))) return 'shipped';
+  if (TO_SHIP.includes(s) || s === 'Pending' || s === 'InvoiceUnconfirmed') return o.packed_at || ES_PACKED.includes(es) ? 'packed' : 'new';
+  return null;
+}
+const prodBy = sku => products.find(p => p.sku.toUpperCase() === String(sku).toUpperCase());
+function orderCard(o, b) {
+  const es = o.easy_ship || '', isES = !!es, now = Date.now();
+  const due = o.ship_by ? new Date(o.ship_by).getTime() : 0;
+  const late = b !== 'shipped' && due && due < now;
+  const today = b !== 'shipped' && due && !late && new Date(o.ship_by).toLocaleDateString('en-CA') === todayStr();
+  let chip;
+  if (b === 'shipped') {
+    const k = es === 'Delivered' ? 'Shipped' : ES_PROBLEM.includes(es) ? 'Canceled' : 'Unshipped';
+    chip = `<span class="st ${k}">${esc(es ? ES_LABEL[es] || es : 'Shipped')}</span>`;
+  } else if (o.status === 'Pending') chip = `<span class="st Pending">Payment pending — don't ship yet</span>`;
+  else chip = late ? `<span class="st overdue">Late — ship now</span>` : today ? `<span class="st Unshipped">Ship today</span>` : '';
+  const items = (o.items || []).map(i => {
+    const p = prodBy(i.sku) || {};
+    const img = p.hero ? `<img src="${esc(p.hero)}" alt="" loading="lazy" data-zoom="${esc(p.hero)}" data-cap="${esc(i.sku)}">` : `<div class="noimg"><i class="ti ti-photo-off"></i></div>`;
+    const each = i.price != null && i.qty ? i.price / i.qty : null;
+    return `<div class="it">${img}<div class="tx"><b>${esc(p.name || i.sku)}</b><small>${esc(i.sku)}${i.status === 'unknown_sku' ? ' · <span class="neg">SKU not in portal</span>' : ''}</small>
+      <small>MRP ${p.mrp ? inr(p.mrp) : '—'} · ${each != null ? 'Sold at ' + inr(each) : 'Our price ' + (p.sell_price ? inr(p.sell_price) : '—')}</small></div>
+      <div class="qty">×${i.qty}<small>qty</small></div></div>`;
+  }).join('') || `<p class="muted" style="margin:6px 0">Items not loaded yet — press Refresh.</p>`;
+  let btns = '';
+  if (b === 'new' && o.status !== 'Pending') btns = `<button class="btn primary" data-pack="${esc(o.order_id)}"><i class="ti ti-package"></i> Mark packed</button>`;
+  if (b === 'packed') {
+    if (!ES_PACKED.includes(es)) btns += `<button class="btn" data-unpack="${esc(o.order_id)}">Not packed</button>`;
+    if (isES) btns += `<button class="btn" disabled title="Needs Amazon's Direct-to-Consumer Shipping role — waiting for approval"><i class="ti ti-file-download"></i> Get label</button>`;
+    else if (isAdmin()) btns += `<button class="btn primary" data-oship="${esc(o.order_id)}"><i class="ti ti-truck"></i> Mark shipped</button>`;
+  }
+  const info = b === 'shipped' ? (o.tracking ? `${esc(o.carrier || '')} ${esc(o.tracking)}` : o.shipped_at ? 'Shipped ' + fmtDT(String(o.shipped_at).replace(' ', 'T') + 'Z') : '')
+    : b === 'packed' && o.packed_at ? `Packed${o.packed_by ? ' by ' + esc(cap(o.packed_by)) : ''} · ${fmtDT(String(o.packed_at).replace(' ', 'T') + 'Z')}` : '';
+  return `<div class="oc"><div class="oh">
+      <a href="https://sellercentral.amazon.in/orders-v3/order/${esc(o.order_id)}" target="_blank" rel="noopener">${esc(o.order_id)}</a>
+      <span class="tag ${isES ? 'es' : ''}">${isES ? 'Easy Ship' : 'Self Ship'}</span>${chip}<span class="grow"></span>
+      <small class="muted">${o.purchase_date ? 'Ordered ' + fmtDT(o.purchase_date) : ''}${b !== 'shipped' && o.ship_by ? ' · Ship by ' + fmtDT(o.ship_by) : ''}</small></div>
+    ${items}
+    <div class="of"><span class="grow">${info}${o.total ? (info ? ' · ' : '') + 'Order total ' + inr(o.total) : ''}</span>${btns}</div></div>`;
+}
+function renderOrders() {
+  const q = $('oSearch').value.trim().toLowerCase(), sf = $('oShipFilter').value;
+  const groups = { new: [], packed: [], shipped: [] };
+  amzOrderList.forEach(o => { const b = orderBucket(o); if (b) groups[b].push(o); });
+  const since = Date.now() - 30 * 864e5;
+  groups.shipped = groups.shipped.filter(o => !o.purchase_date || new Date(o.purchase_date).getTime() >= since);
+  $('oTabs').innerHTML = [['new', 'ti-inbox', 'New'], ['packed', 'ti-package', 'Packed'], ['shipped', 'ti-truck-delivery', 'Shipped']]
+    .map(([k, ic, l]) => `<button data-otab="${k}" class="${k === oTab ? 'active' : ''}"><i class="ti ${ic}"></i> ${l} (${groups[k].length})</button>`).join('');
+  $('oShipFilter').classList.toggle('hidden', oTab !== 'shipped');
+  let list = groups[oTab];
+  if (oTab === 'shipped' && sf) list = list.filter(o => { const es = o.easy_ship || '';
+    return sf === 'delivered' ? es === 'Delivered' : sf === 'problem' ? ES_PROBLEM.includes(es) : es !== 'Delivered' && !ES_PROBLEM.includes(es); });
+  if (q) list = list.filter(o => (o.order_id + ' ' + (o.items || []).map(i => i.sku).join(' ')).toLowerCase().includes(q));
+  // oldest ship-by first while packing; newest first once shipped
+  list = list.slice().sort((a, b) => oTab === 'shipped' ? String(b.purchase_date || '').localeCompare(a.purchase_date || '')
+    : String(a.ship_by || '9').localeCompare(b.ship_by || '9'));
+  const pcs = list.reduce((s, o) => s + (o.items || []).reduce((t, i) => t + (i.qty || 0), 0), 0);
+  $('oSummary').textContent = list.length ? `${list.length} order${list.length > 1 ? 's' : ''} · ${pcs} piece${pcs === 1 ? '' : 's'}` +
+    (oTab === 'shipped' ? ' · last 30 days' : '') + (oTab === 'shipped' && list.some(o => !o.easy_ship) ? '. Delivery status shows only for Easy Ship orders.' : '') : '';
+  $('oList').innerHTML = list.length ? list.map(o => orderCard(o, oTab)).join('')
+    : `<div class="panel"><p class="muted" style="margin:0">${{ new: 'No new orders. 🎉', packed: 'Nothing packed and waiting.', shipped: 'No shipped orders in the last 30 days.' }[oTab]}</p></div>`;
+}
+$('oTabs').addEventListener('click', e => { const b = e.target.closest('[data-otab]'); if (b) go('orders/' + b.dataset.otab); });
+['oSearch', 'oShipFilter'].forEach(id => $(id).addEventListener('input', renderOrders));
+$('oRefresh').addEventListener('click', e => busy(e.currentTarget, 'Checking…', async () => {
+  if (isAdmin()) { const r = await api('amzImportOrders', {}); if (r.error) throw new Error(r.error); }
+  await refreshAll(); toast('Orders updated');
+}));
+$('oList').addEventListener('click', e => {
+  const z = e.target.closest('[data-zoom]');
+  if (z) { $('oZoomImg').src = z.dataset.zoom; $('oZoomCap').textContent = z.dataset.cap; $('oZoom').classList.remove('hidden'); return; }
+  const sh = e.target.closest('[data-oship]'); if (sh) { openShipModal(sh.dataset.oship); return; }
+  const b = e.target.closest('[data-pack],[data-unpack]'); if (!b) return;
+  const id = b.dataset.pack || b.dataset.unpack, packed = !!b.dataset.pack;
+  busy(b, packed ? 'Saving…' : 'Undoing…', async () => {
+    await api('amzSetPacked', { order_id: id, packed });
+    const o = amzOrderList.find(x => x.order_id === id);
+    if (o) { o.packed_at = packed ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null; o.packed_by = packed ? me.username : null; }
+    renderOrders(); updateCounts(); toast(packed ? 'Moved to Packed ✓' : 'Moved back to New');
   });
 });
 

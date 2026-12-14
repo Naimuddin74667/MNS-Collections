@@ -159,6 +159,14 @@ async function ensureTables(db) {
       updated_by TEXT,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
   ]);
+  // Columns added after the first release (Orders tab)
+  const addCols = async (table, cols) => {
+    const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
+    const have = new Set(results.map(r => r.name));
+    for (const [c, t] of cols) if (!have.has(c)) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`).run();
+  };
+  await addCols('amz_order_meta', [['easy_ship', 'TEXT'], ['packed_at', 'TEXT'], ['packed_by', 'TEXT']]);
+  await addCols('amz_orders', [['price', 'REAL']]);
   tablesReady = true;
 }
 
@@ -943,10 +951,11 @@ async function amzImportOrders(env, db) {
   for (const o of orders) {
     if (o.FulfillmentChannel === 'AFN') continue;
     const id = o.AmazonOrderId;
-    await db.prepare(`INSERT INTO amz_order_meta (order_id, status, purchase_date, ship_by, total) VALUES (?,?,?,?,?)
+    await db.prepare(`INSERT INTO amz_order_meta (order_id, status, purchase_date, ship_by, total, easy_ship) VALUES (?,?,?,?,?,?)
       ON CONFLICT(order_id) DO UPDATE SET status = CASE WHEN amz_order_meta.shipped_at IS NOT NULL AND excluded.status IN ('Unshipped','PartiallyShipped') THEN amz_order_meta.status ELSE excluded.status END,
-        ship_by=excluded.ship_by, total=COALESCE(excluded.total, amz_order_meta.total), updated_at=datetime('now')`)
-      .bind(id, o.OrderStatus || '', o.PurchaseDate || null, o.LatestShipDate || null, o.OrderTotal ? Number(o.OrderTotal.Amount) : null).run();
+        ship_by=excluded.ship_by, total=COALESCE(excluded.total, amz_order_meta.total), easy_ship=COALESCE(excluded.easy_ship, amz_order_meta.easy_ship), updated_at=datetime('now')`)
+      .bind(id, o.OrderStatus || '', o.PurchaseDate || null, o.LatestShipDate || null, o.OrderTotal ? Number(o.OrderTotal.Amount) : null,
+        o.EasyShipShipmentStatus || null).run();
     const { results: have } = await db.prepare('SELECT * FROM amz_orders WHERE order_id = ?').bind(id).all();
     if (o.OrderStatus === 'Canceled') {
       for (const h of have.filter(h => h.status === 'imported')) {
@@ -963,7 +972,11 @@ async function amzImportOrders(env, db) {
     if (!ir.ok) continue; // retried on the next run (window overlaps)
     const date = String(o.PurchaseDate || '').slice(0, 10) || today();
     for (const it of ((ir.data.payload || {}).OrderItems || [])) {
-      if (have.some(h => h.item_id === it.OrderItemId)) continue;
+      const lineAmt = (it.ItemPrice || {}).Amount;
+      if (have.some(h => h.item_id === it.OrderItemId)) {
+        if (lineAmt != null) await db.prepare('UPDATE amz_orders SET price = ? WHERE item_id = ? AND price IS NULL').bind(Number(lineAmt), it.OrderItemId).run();
+        continue;
+      }
       const sku = String(it.SellerSKU || '').toUpperCase(), qty = Number(it.QuantityOrdered) || 0;
       if (!qty) continue;
       const p = await db.prepare('SELECT id, sku FROM products WHERE sku = ?').bind(sku).first();
@@ -978,8 +991,8 @@ async function amzImportOrders(env, db) {
         ids.push(await insertOut(db, p.id, qty, Math.round(lineTotal / qty * 100) / 100, note, date));
       }
       const status = p && ids.length ? 'imported' : 'unknown_sku';
-      await db.prepare(`INSERT INTO amz_orders (item_id, order_id, sku, qty, status, movement_ids, purchase_date) VALUES (?,?,?,?,?,?,?)`)
-        .bind(it.OrderItemId, id, sku, qty, status, JSON.stringify(ids), date).run();
+      await db.prepare(`INSERT INTO amz_orders (item_id, order_id, sku, qty, status, movement_ids, purchase_date, price) VALUES (?,?,?,?,?,?,?,?)`)
+        .bind(it.OrderItemId, id, sku, qty, status, JSON.stringify(ids), date, lineAmt != null ? Number(lineAmt) : null).run();
       if (status === 'imported') { imported++; touched.add(sku); } else unknown++;
     }
   }
@@ -1147,14 +1160,27 @@ async function amzListFamily(env, db, body, user) {
 // ---- Amazon orders for the Sales page ----
 //   GET  ?action=amzOrders                     → orders seen by the importer (status, ship-by, items)
 //   POST ?action=amzConfirmShipment { order_id, carrier, tracking, ship_date? }  (admin) → marks it shipped on Amazon
+//   POST ?action=amzSetPacked { order_id, packed }  → Orders tab: moves an order between New and Packed
 async function amzOrders(db) {
   const [{ results: meta }, { results: items }] = await Promise.all([
     db.prepare('SELECT * FROM amz_order_meta ORDER BY purchase_date DESC LIMIT 500').all(),
-    db.prepare('SELECT order_id, item_id, sku, qty, status FROM amz_orders').all(),
+    db.prepare('SELECT order_id, item_id, sku, qty, status, price FROM amz_orders').all(),
   ]);
   const by = {};
   items.forEach(i => (by[i.order_id] = by[i.order_id] || []).push(i));
   return json({ ok: true, orders: meta.map(m => ({ ...m, items: by[m.order_id] || [] })) });
+}
+
+// Orders tab: mark an order packed / not packed (any logged-in user)
+//   POST ?action=amzSetPacked { order_id, packed }
+async function amzSetPacked(db, body, user) {
+  const id = text(body.order_id, 40);
+  if (!id) return fail('order_id is required');
+  const r = body.packed === false || body.packed === 0
+    ? await db.prepare(`UPDATE amz_order_meta SET packed_at=NULL, packed_by=NULL, updated_at=datetime('now') WHERE order_id=?`).bind(id).run()
+    : await db.prepare(`UPDATE amz_order_meta SET packed_at=datetime('now'), packed_by=?, updated_at=datetime('now') WHERE order_id=?`).bind(user.username, id).run();
+  if (!r.meta || !r.meta.changes) return fail('Order not found — import Amazon orders first');
+  return json({ ok: true });
 }
 
 async function amzConfirmShipment(env, db, body) {
@@ -1447,6 +1473,7 @@ export default {
         case 'moveImage': return moveImage(db, body);
         case 'setColour': return setColour(db, body);
         case 'amzOrders': return amzOrders(db);
+        case 'amzSetPacked': return amzSetPacked(db, body, user);
         case 'amzTraffic': return amzTraffic(db);
       }
 
