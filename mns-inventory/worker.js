@@ -165,7 +165,10 @@ async function ensureTables(db) {
     const have = new Set(results.map(r => r.name));
     for (const [c, t] of cols) if (!have.has(c)) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`).run();
   };
-  await addCols('amz_order_meta', [['easy_ship', 'TEXT'], ['packed_at', 'TEXT'], ['packed_by', 'TEXT']]);
+  await addCols('amz_order_meta', [['easy_ship', 'TEXT'], ['packed_at', 'TEXT'], ['packed_by', 'TEXT'],
+    // After delivery: delivery day (IST), return request and 1–3★ seller feedback from Amazon's reports, our own override
+    ['delivered_at', 'TEXT'], ['return_date', 'TEXT'], ['return_status', 'TEXT'], ['return_reason', 'TEXT'], ['return_qty', 'INTEGER'],
+    ['return_manual', 'TEXT'], ['fb_rating', 'INTEGER'], ['fb_comment', 'TEXT'], ['fb_date', 'TEXT']]);
   await addCols('amz_orders', [['price', 'REAL']]);
   tablesReady = true;
 }
@@ -921,6 +924,10 @@ async function syncFamilies(env, db, skus) {
 }
 
 // ---- Amazon orders → stock out (no buyer details are read) ----
+// Amazon gives no delivery date, so we save the day (IST) we first see an order change to Delivered.
+// An order that is already Delivered when first seen stays empty: the real day is unknown and is typed in the portal.
+const deliveredSql = (now, was) => `CASE WHEN delivered_at IS NULL AND ${now} = 'Delivered' AND ${was} IS NOT NULL AND ${was} <> 'Delivered'
+          THEN date('now', '+330 minutes') ELSE delivered_at END`;
 const ORDER_LIVE = ['Pending', 'Unshipped', 'PartiallyShipped', 'Shipped', 'InvoiceUnconfirmed', 'Unfulfillable'];
 async function insertOut(db, productId, qty, unitPrice, note, date) {
   const r = await db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
@@ -953,7 +960,8 @@ async function amzImportOrders(env, db) {
     const id = o.AmazonOrderId;
     await db.prepare(`INSERT INTO amz_order_meta (order_id, status, purchase_date, ship_by, total, easy_ship) VALUES (?,?,?,?,?,?)
       ON CONFLICT(order_id) DO UPDATE SET status = CASE WHEN amz_order_meta.shipped_at IS NOT NULL AND excluded.status IN ('Unshipped','PartiallyShipped') THEN amz_order_meta.status ELSE excluded.status END,
-        ship_by=excluded.ship_by, total=COALESCE(excluded.total, amz_order_meta.total), easy_ship=COALESCE(excluded.easy_ship, amz_order_meta.easy_ship), updated_at=datetime('now')`)
+        ship_by=excluded.ship_by, total=COALESCE(excluded.total, amz_order_meta.total), easy_ship=COALESCE(excluded.easy_ship, amz_order_meta.easy_ship),
+        delivered_at=${deliveredSql('excluded.easy_ship', 'amz_order_meta.easy_ship').replace(/\bdelivered_at\b/g, 'amz_order_meta.delivered_at')}, updated_at=datetime('now')`)
       .bind(id, o.OrderStatus || '', o.PurchaseDate || null, o.LatestShipDate || null, o.OrderTotal ? Number(o.OrderTotal.Amount) : null,
         o.EasyShipShipmentStatus || null).run();
     const { results: have } = await db.prepare('SELECT * FROM amz_orders WHERE order_id = ?').bind(id).all();
@@ -1018,9 +1026,9 @@ async function amzRefreshStatus(env, db) {
     if (!r.ok) throw new Error('Amazon orders: ' + JSON.stringify(r.data.errors || r.data).slice(0, 300));
     for (const o of ((r.data.payload || {}).Orders || [])) {
       if (!have.has(o.AmazonOrderId)) continue; // new orders are added by the importer
-      await db.prepare(`UPDATE amz_order_meta SET easy_ship = COALESCE(?, easy_ship),
+      await db.prepare(`UPDATE amz_order_meta SET delivered_at = ${deliveredSql('?', 'easy_ship')}, easy_ship = COALESCE(?, easy_ship),
           status = CASE WHEN shipped_at IS NOT NULL AND ? IN ('Unshipped','PartiallyShipped') THEN status ELSE ? END, updated_at = datetime('now')
-        WHERE order_id = ?`).bind(o.EasyShipShipmentStatus || null, o.OrderStatus || '', o.OrderStatus || '', o.AmazonOrderId).run();
+        WHERE order_id = ?`).bind(o.EasyShipShipmentStatus || null, o.EasyShipShipmentStatus || null, o.OrderStatus || '', o.OrderStatus || '', o.AmazonOrderId).run();
       updated++;
     }
     next = (r.data.payload || {}).NextToken || '';
@@ -1191,11 +1199,115 @@ async function amzListFamily(env, db, body, user) {
 async function amzOrders(db) {
   const [{ results: meta }, { results: items }] = await Promise.all([
     db.prepare('SELECT * FROM amz_order_meta ORDER BY purchase_date DESC LIMIT 500').all(),
-    db.prepare('SELECT order_id, item_id, sku, qty, status, price FROM amz_orders').all(),
+    db.prepare(`SELECT o.order_id, o.item_id, o.sku, o.qty, o.status, o.price, l.asin
+      FROM amz_orders o LEFT JOIN amz_live l ON l.sku = o.sku`).all(),
   ]);
+  const rep = async k => { const r = JSON.parse(await kvGet(db, k) || 'null') || {}; return { ok_at: r.ok_at || null, error: r.error || null }; };
   const by = {};
   items.forEach(i => (by[i.order_id] = by[i.order_id] || []).push(i));
-  return json({ ok: true, orders: meta.map(m => ({ ...m, items: by[m.order_id] || [] })) });
+  return json({ ok: true, orders: meta.map(m => ({ ...m, items: by[m.order_id] || [] })),
+    after: { return_days: Number(await kvGet(db, 'return_days')) || RETURN_DAYS, buffer: RETURN_BUFFER, returns: await rep('rep_returns'), feedback: await rep('rep_feedback') } });
+}
+
+// ---------- after delivery: returns + seller feedback ----------
+// Two Amazon reports, matched by order ID. Returns decide when the profit counts as booked.
+// Seller feedback: Amazon only reports 1–3 stars, and product reviews can't be matched to an order at all.
+const RETURN_DAYS = 10;   // default return window, days from delivery (changed in Settings)
+const RETURN_BUFFER = 2;  // extra days before profit is booked: last-day returns show up late
+const AFTER_REPORTS = {
+  rep_returns: { type: 'GET_FLAT_FILE_RETURNS_DATA_BY_RETURN_DATE', hours: 6, save: saveReturns },
+  rep_feedback: { type: 'GET_SELLER_FEEDBACK_DATA', hours: 24, save: saveFeedback },
+};
+
+// Tab-separated report → rows keyed by simplified header ("Order ID" → orderid)
+function parseTsv(txt) {
+  const lines = txt.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim());
+  if (!lines.length) return [];
+  const cell = c => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"');
+  const head = lines[0].split('\t').map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  // Never read an unknown layout as "no returns"
+  if (!head.includes('orderid')) throw new Error('Unexpected report layout (no Order ID column)');
+  return lines.slice(1).map(l => { const c = l.split('\t'); return Object.fromEntries(head.map((h, i) => [h, cell(c[i] || '')])); });
+}
+
+async function saveReturns(db, rows) {
+  const by = {};
+  for (const r of rows) {
+    if (!r.orderid) continue;
+    const o = by[r.orderid] = by[r.orderid] || { qty: 0 };
+    o.qty += Number(r.returnquantity) || 1;
+    o.date = r.returnrequestdate || o.date; o.status = r.returnrequeststatus || o.status; o.reason = r.returnreason || o.reason;
+  }
+  const up = db.prepare('UPDATE amz_order_meta SET return_date=?, return_status=?, return_reason=?, return_qty=? WHERE order_id=?');
+  const st = Object.entries(by).map(([id, o]) => up.bind(text(o.date, 40), text(o.status, 60), text(o.reason, 120), o.qty, id));
+  if (st.length) await db.batch(st);
+}
+
+async function saveFeedback(db, rows) {
+  const up = db.prepare('UPDATE amz_order_meta SET fb_rating=?, fb_comment=?, fb_date=? WHERE order_id=?');
+  const st = rows.filter(r => r.orderid && Number(r.rating) >= 1).map(r => up.bind(Math.round(Number(r.rating)), text(r.comments, 500), text(r.date, 40), r.orderid));
+  if (st.length) await db.batch(st);
+}
+
+// Ask for a report, or collect the one Amazon is building. ok_at = when the last successfully read report was requested.
+async function afterReport(env, db, key) {
+  const { type, hours, save } = AFTER_REPORTS[key];
+  const s = JSON.parse(await kvGet(db, key) || 'null') || {};
+  const age = s.at ? Date.now() - Date.parse(s.at) : Infinity;
+  const put = () => kvSet(db, key, JSON.stringify(s));
+  if (s.reportId && age < 6 * 3600e3) {
+    const rep = await spCall(env, 'GET', '/reports/2021-06-30/reports/' + encodeURIComponent(s.reportId));
+    if (!rep.ok) return; // tried again on the next run
+    const ps = rep.data.processingStatus;
+    if (ps === 'IN_QUEUE' || ps === 'IN_PROGRESS') return;
+    try {
+      if (ps === 'DONE') {
+        const doc = await spCall(env, 'GET', '/reports/2021-06-30/documents/' + encodeURIComponent(rep.data.reportDocumentId));
+        if (!doc.ok || !doc.data.url) return;
+        const file = await fetch(doc.data.url); // pre-signed URL, no auth header
+        if (!file.ok) return;
+        const buf = await file.arrayBuffer();
+        await save(db, parseTsv(doc.data.compressionAlgorithm === 'GZIP' ? await gunzipText(buf) : new TextDecoder().decode(buf)));
+      } else if (ps !== 'CANCELLED') throw new Error('Report ' + ps); // CANCELLED = Amazon had no data for this period
+      s.ok_at = s.at; s.error = null;
+    } catch (e) { s.error = String(e.message || e).slice(0, 200); }
+    s.reportId = null;
+    return put();
+  }
+  if (!s.reportId && age < hours * 3600e3) return;
+  const r = await spCall(env, 'POST', '/reports/2021-06-30/reports', { reportType: type, marketplaceIds: [SP_MARKETPLACE],
+    dataStartTime: new Date(Date.now() - 59 * 864e5).toISOString(), dataEndTime: new Date().toISOString() });
+  s.at = new Date().toISOString();
+  s.reportId = r.ok ? r.data.reportId : null;
+  if (!r.ok) s.error = ('HTTP ' + r.status + ' ' + (((r.data.errors || [])[0] || {}).message || '')).trim().slice(0, 200);
+  return put();
+}
+async function afterReports(env, db) {
+  for (const k of Object.keys(AFTER_REPORTS)) await afterReport(env, db, k).catch(() => {});
+}
+
+//   POST ?action=amzSetAfter { order_id, delivered_at, return_manual }  (admin) → fix the delivery day / returned or not
+//        return_manual: '' = follow Amazon's report, 'returned', 'none'
+async function amzSetAfter(db, body) {
+  const id = text(body.order_id, 40), day = text(body.delivered_at, 10), manual = text(body.return_manual, 10);
+  if (!id) return fail('order_id is required');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day || '') || isNaN(Date.parse(day))) return fail('Enter the delivery date');
+  if (manual && !['returned', 'none'].includes(manual)) return fail('Unknown return choice');
+  const o = await db.prepare('SELECT purchase_date FROM amz_order_meta WHERE order_id = ?').bind(id).first();
+  if (!o) return fail('Order not found');
+  const ist = d => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
+  if (day > ist(Date.now())) return fail('Delivery date is in the future');
+  if (o.purchase_date && day < ist(o.purchase_date)) return fail('Delivery date is before the order date');
+  await db.prepare("UPDATE amz_order_meta SET delivered_at=?, return_manual=?, updated_at=datetime('now') WHERE order_id=?").bind(day, manual, id).run();
+  return json({ ok: true });
+}
+
+//   POST ?action=amzSetReturnDays { days }  (admin)
+async function amzSetReturnDays(db, body) {
+  const d = Number(body.days);
+  if (!Number.isInteger(d) || d < 1 || d > 30) return fail('Return days must be a whole number from 1 to 30');
+  await kvSet(db, 'return_days', String(d));
+  return json({ ok: true, return_days: d });
 }
 
 // Orders tab: mark an order packed / not packed (any logged-in user)
@@ -1440,6 +1552,7 @@ export default {
         JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) })));
       const last = await kvGet(env.DB, 'status_refreshed').catch(() => null);
       if (!last || Date.now() - new Date(last).getTime() > 55 * 60000) await amzRefreshStatus(env, env.DB).catch(() => {});
+      await afterReports(env, env.DB);
       await trafficCron(env, env.DB).catch(() => {});
     })());
   },
@@ -1523,7 +1636,9 @@ export default {
         case 'amzPushPrice': return amzPushPrice(env, db, body);
         case 'amzSyncStock': return json({ ok: true, results: await syncFamilies(env, db, body.sku ? [body.sku] : null) });
         case 'amzImportOrders': return json({ ok: true, ...(await amzImportOrders(env, db)) });
-        case 'amzRefreshStatus': return json({ ok: true, ...(await amzRefreshStatus(env, db)) });
+        case 'amzRefreshStatus': { const r = await amzRefreshStatus(env, db); if (!r.error) await afterReports(env, db); return json({ ok: true, ...r }); }
+        case 'amzSetAfter': return amzSetAfter(db, body);
+        case 'amzSetReturnDays': return amzSetReturnDays(db, body);
         case 'amzListFamily': return amzListFamily(env, db, body, user);
         case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
         case 'amzImportPhotos': return amzImportPhotos(env, db, body);

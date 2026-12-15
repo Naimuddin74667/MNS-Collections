@@ -261,6 +261,10 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .oc .it .qty small{display:block;font-size:11px;font-weight:400;color:var(--muted)}
 .oc .of{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;border-top:1px solid var(--line2);padding-top:10px}
 .oc .of .grow{flex:1;color:var(--muted);font-size:13px}
+.oc .af{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border-top:1px solid var(--line2);padding:10px 0;font-size:13px}
+.oc .af .grow{flex:1;min-width:180px}
+.oc .af small{display:block;color:var(--muted);margin-top:2px}
+.oc .stars{color:var(--warn);letter-spacing:1px}
 #oZoom img{max-width:100%;max-height:80vh;display:block;margin:auto;border-radius:10px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
 .tabs button{background:none;border:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;display:flex;gap:6px;align-items:center}
@@ -655,6 +659,7 @@ img,canvas,video,svg{max-width:100%}
         <div class="toolbar">
           <input id="oSearch" class="grow" placeholder="Search order ID or SKU…">
         </div>
+        <div class="kpis hidden" id="oKpis"></div>
         <p class="muted" id="oSummary" style="margin:0 0 10px"></p>
         <div id="oList"></div>
       </div>
@@ -797,6 +802,13 @@ img,canvas,video,svg{max-width:100%}
             <select id="themeSel"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Match this device</option></select>
             <p class="hint">Saved on this device. The sun / moon button at the top switches quickly.</p>
           </div>
+          <form class="panel hidden" id="rdForm">
+            <h3>Returns</h3>
+            <label for="rdDays">Return days after delivery</label>
+            <input id="rdDays" type="number" min="1" max="30" step="1" required>
+            <p class="hint">Use the number on your Amazon product page (for example "10 days Returnable"). Profit is booked 2 days after the window closes. Applies to all orders.</p>
+            <div style="margin-top:14px"><button class="btn primary" id="rdSave">Save</button></div>
+          </form>
           <form class="panel" id="pwForm">
             <h3>Change password</h3>
             <label>Current password</label><input type="password" id="pwOld" required autocomplete="current-password">
@@ -920,6 +932,21 @@ img,canvas,video,svg{max-width:100%}
   </form>
 </div>
 
+<div class="modal-bg hidden" id="afModal">
+  <form class="modal" id="afForm">
+    <h2>Delivery and return</h2>
+    <p class="muted" id="afOrder" style="margin:0"></p>
+    <label for="afDate">Delivered on *</label><input id="afDate" type="date" required>
+    <label for="afRet">Return</label>
+    <select id="afRet"><option value="">Follow Amazon's returns report</option><option value="returned">Customer returned it</option><option value="none">Not returned — I checked</option></select>
+    <p class="hint">Changes MNS Operations only. Nothing is sent to Amazon, and stock is not changed.</p>
+    <div class="foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button class="btn primary" id="afSave">Save</button>
+    </div>
+  </form>
+</div>
+
 <div class="modal-bg hidden" id="oZoom"><div class="modal"><img id="oZoomImg" alt=""><p class="muted" id="oZoomCap" style="text-align:center;margin:8px 0 0"></p>
   <div class="foot"><button type="button" class="btn" data-close>Close</button></div></div></div>
 
@@ -937,6 +964,7 @@ let me = null;
 let products = [];
 let movements = [];
 let amzOrderList = [];
+let afterCfg = { return_days: 10, buffer: 2, returns: {}, feedback: {} };
 let channels = ['Amazon', 'Flipkart', 'Instagram', 'WhatsApp', 'Offline', 'Damage', 'Other'];
 let needsSetup = false;
 let azData = null, azLoading = null;
@@ -1289,6 +1317,7 @@ function route() {
   if (t === 'reports') renderReports();
   if (t === 'traffic') loadTraffic();
   if (t === 'pricing') renderPricing();
+  if (t === 'settings') { $('rdForm').classList.toggle('hidden', !isAdmin()); $('rdDays').value = afterCfg.return_days; }
   if (t === 'settings' && isAdmin()) loadUsers();
 }
 
@@ -1311,7 +1340,7 @@ async function refreshProducts() {
 async function refreshAll() {
   try {
     const [p, m, o] = await Promise.all([api('listProducts'), api('listMovements', null, '&limit=2000'), api('amzOrders').catch(() => ({ orders: [] }))]);
-    products = p.products; setColourMap(); channels = p.channels || channels; movements = m.movements; amzOrderList = o.orders || [];
+    products = p.products; setColourMap(); channels = p.channels || channels; movements = m.movements; amzOrderList = o.orders || []; if (o.after) afterCfg = o.after;
     fillFilters();
     renderAll();
   } catch (e) { toast(e.message, true); }
@@ -2170,13 +2199,52 @@ let oTab = 'new';
 function orderBucket(o) {
   const s = o.status, es = o.easy_ship || '';
   if (s === 'Canceled' || s === 'Unfulfillable') return null;
-  if (es === 'Delivered') return 'delivered';
+  if (es === 'Delivered' || (o.delivered_at && ES_PROBLEM.includes(es))) return 'delivered'; // came back after delivery = return
   if (s === 'Shipped' || (es && !ES_NEW.includes(es))) return 'shipped';
   if (TO_SHIP.includes(s) || s === 'Pending' || s === 'InvoiceUnconfirmed') return 'new';
   return null;
 }
+// What happens after delivery: return window → 2 days' wait → profit booked, or returned
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+function afterState(o) {
+  const t = todayStr(), back = ES_PROBLEM.includes(o.easy_ship || '');
+  if (o.return_manual === 'returned' || (o.return_manual !== 'none' && (o.return_qty || back))) return { k: 'returned' };
+  if (!o.delivered_at) return { k: 'nodate' };
+  const last = addDays(o.delivered_at, afterCfg.return_days), book = addDays(last, afterCfg.buffer);
+  const left = Math.round((Date.parse(last) - Date.parse(t)) / 864e5);
+  if (left >= 0) return { k: 'open', last, book, left };
+  if (t < book) return { k: 'wait', last, book };
+  // Only call it complete if Amazon's returns were read on or after the booking day (or someone checked by hand)
+  const ok = (afterCfg.returns || {}).ok_at, read = ok ? new Date(ok).toLocaleDateString('en-CA') : '';
+  return { k: o.return_manual === 'none' || read >= book ? 'done' : 'unchecked', last, book };
+}
+// Estimated profit, or null when it can't be known (SKU not in portal, no cost price, no amount yet)
+function orderProfit(o, sales, v) {
+  const s = sales[o.order_id];
+  return s && !s.noStock && s.revenue && s.cost ? estProfit(s, v) : null;
+}
+function afterRow(o, profit) {
+  const a = afterState(o), del = o.delivered_at ? 'Delivered ' + fmtDate(o.delivered_at) : '';
+  const plus = `Est. profit ${profit == null ? 'not known (check cost price)' : inr(profit)}`;
+  const [cls, label, sub] = {
+    nodate: ['warn', 'Delivery date needed', 'Add it to start the return countdown'],
+    open: ['warn', a.left ? `${a.left} day${a.left === 1 ? '' : 's'} left to return` : 'Last day to return', `${del} · return open till ${fmtDate(a.last)} · ${plus}, not booked yet`],
+    wait: ['warn', 'Return window over', `${del} · window closed ${fmtDate(a.last)} · profit books on ${fmtDate(a.book)} if no late return shows up`],
+    unchecked: ['warn', 'Returns not checked yet', `${del} · window closed ${fmtDate(a.last)}. Check this order on Amazon, or wait for the returns report`],
+    done: ['ok', 'Sale complete' + (profit == null ? '' : ` · ${profit < 0 ? 'loss' : 'profit booked'} ${inr(Math.abs(profit))}`), `${del} · return window closed ${fmtDate(a.last)}, no return${profit == null ? ' · ' + plus : ''}`],
+    returned: ['bad', 'Returned', ['Profit not booked', o.return_qty ? `${o.return_qty} piece${o.return_qty === 1 ? '' : 's'}` : '', o.return_status, o.return_reason].filter(Boolean).join(' · ')],
+  }[a.k];
+  const n = o.fb_rating, fb = afterCfg.feedback || {};
+  const rate = n ? `<span class="stars" aria-label="${n} out of 5">${'★'.repeat(n)}${'☆'.repeat(Math.max(0, 5 - n))}</span> seller feedback${o.fb_comment ? `<small>“${esc(o.fb_comment)}”</small>` : ''}`
+    : `<span class="muted">${fb.ok_at ? 'No 1–3★ seller feedback (Amazon doesn\'t share 4–5★)' : 'Seller feedback not checked yet'}</span>`;
+  const links = [...new Set((o.items || []).map(i => i.asin).filter(Boolean))]
+    .map(x => `<a href="https://www.amazon.in/dp/${esc(x)}#customerReviews" target="_blank" rel="noopener">Product reviews</a>`).join(' ');
+  return `<div class="af"><div class="grow"><span class="st ${cls}">${esc(label)}</span><small>${esc(sub)}</small></div>
+      ${isAdmin() ? `<button class="btn sm" data-after="${esc(o.order_id)}"><i class="ti ti-pencil"></i> ${a.k === 'nodate' ? 'Add date' : 'Edit'}</button>` : ''}</div>
+    <div class="af"><div class="grow">${rate}</div>${links}</div>`;
+}
 const prodBy = sku => products.find(p => p.sku.toUpperCase() === String(sku).toUpperCase());
-function orderCard(o, b) {
+function orderCard(o, b, profit) {
   const es = o.easy_ship || '', isES = !!es, now = Date.now();
   const due = o.ship_by ? new Date(o.ship_by).getTime() : 0;
   const late = b === 'new' && due && due < now;
@@ -2205,7 +2273,7 @@ function orderCard(o, b) {
       <a href="https://sellercentral.amazon.in/orders-v3/order/${esc(o.order_id)}" target="_blank" rel="noopener">${esc(o.order_id)}</a>
       <span class="tag ${isES ? 'es' : ''}">${isES ? 'Easy Ship' : 'Self Ship'}</span>${chip}<span class="grow"></span>
       <small class="muted">${o.purchase_date ? 'Ordered ' + fmtDT(o.purchase_date) : ''}${b === 'new' && o.ship_by ? ' · Ship by ' + fmtDT(o.ship_by) : ''}</small></div>
-    ${items}
+    ${items}${b === 'delivered' ? afterRow(o, profit) : ''}
     <div class="of"><span class="grow">${info}${o.total ? (info ? ' · ' : '') + 'Order total ' + inr(o.total) : ''}</span>${btns}</div></div>`;
 }
 function renderOrders() {
@@ -2214,7 +2282,8 @@ function renderOrders() {
   amzOrderList.forEach(o => { const b = orderBucket(o); if (b) groups[b].push(o); });
   const since = Date.now() - 30 * 864e5;
   const recent = o => !o.purchase_date || new Date(o.purchase_date).getTime() >= since;
-  groups.delivered = groups.delivered.filter(recent);
+  // Counted from delivery, so a late delivery never disappears before its return window ends
+  groups.delivered = groups.delivered.filter(o => (o.delivered_at ? Date.parse(o.delivered_at) : Date.parse(o.purchase_date || '') || Date.now()) >= Date.now() - 60 * 864e5);
   groups.shipped = groups.shipped.filter(o => o.easy_ship || recent(o)); // Self Ship never reports delivery: drop after 30 days
   $('oTabs').innerHTML = [['new', 'ti-inbox', 'New'], ['shipped', 'ti-truck-delivery', 'Shipped'], ['delivered', 'ti-circle-check', 'Delivered']]
     .map(([k, ic, l]) => `<button data-otab="${k}" class="${k === oTab ? 'active' : ''}"><i class="ti ${ic}"></i> ${l} (${groups[k].length})</button>`).join('');
@@ -2225,9 +2294,23 @@ function renderOrders() {
     : String(a.ship_by || '9').localeCompare(b.ship_by || '9'));
   const pcs = list.reduce((s, o) => s + (o.items || []).reduce((t, i) => t + (i.qty || 0), 0), 0);
   $('oSummary').textContent = list.length ? `${list.length} order${list.length > 1 ? 's' : ''} · ${pcs} piece${pcs === 1 ? '' : 's'}` +
-    (oTab === 'delivered' ? ' · last 30 days' : '') + (oTab === 'shipped' && list.some(o => !o.easy_ship) ? '. Self Ship orders stay here — Amazon only reports delivery for Easy Ship.' : '') : '';
-  $('oList').innerHTML = list.length ? list.map(o => orderCard(o, oTab)).join('')
-    : `<div class="panel"><p class="muted" style="margin:0">${{ new: 'No new orders. 🎉', shipped: 'Nothing on the way right now.', delivered: 'No deliveries in the last 30 days.' }[oTab]}</p></div>`;
+    (oTab === 'delivered' ? ' · delivered in the last 60 days' : '') + (oTab === 'shipped' && list.some(o => !o.easy_ship) ? '. Self Ship orders stay here — Amazon only reports delivery for Easy Ship.' : '') : '';
+  $('oKpis').classList.toggle('hidden', oTab !== 'delivered' || !list.length);
+  const profits = {};
+  if (oTab === 'delivered') {
+    const v = prRead(), sales = Object.fromEntries(salesOrders().filter(x => x.amazonId).map(x => [x.amazonId, x]));
+    const n = { open: 0, done: 0, returned: 0, sum: 0, pend: 0 };
+    list.forEach(o => {
+      const p = profits[o.order_id] = orderProfit(o, sales, v), k = afterState(o).k;
+      if (k === 'done') { n.done++; n.sum += p || 0; } else if (k === 'returned') n.returned++; else { n.open++; n.pend += p || 0; }
+    });
+    $('oKpis').innerHTML = [['Waiting on return window', n.open, n.pend ? inr(n.pend) + ' est. profit' : ''], ['Sales complete', n.done], ['Profit booked (est.)', inr(n.sum)], ['Returned', n.returned]]
+      .map(([l, x, sub]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${x}</div>${sub ? `<div class="s">${sub}</div>` : ''}</div>`).join('');
+    const bad = [['Returns', afterCfg.returns], ['Seller feedback', afterCfg.feedback]].filter(([, r]) => r && r.error);
+    if (bad.length) $('oSummary').textContent += bad.map(([l, r]) => ` · ${l} report failed: ${r.error}`).join('');
+  }
+  $('oList').innerHTML = list.length ? list.map(o => orderCard(o, oTab, profits[o.order_id])).join('')
+    : `<div class="panel"><p class="muted" style="margin:0">${{ new: 'No new orders. 🎉', shipped: 'Nothing on the way right now.', delivered: 'No deliveries in the last 60 days.' }[oTab]}</p></div>`;
 }
 $('oTabs').addEventListener('click', e => { const b = e.target.closest('[data-otab]'); if (b) go('orders/' + b.dataset.otab); });
 ['oSearch'].forEach(id => $(id).addEventListener('input', renderOrders));
@@ -2242,6 +2325,28 @@ $('oList').addEventListener('click', e => {
   const z = e.target.closest('[data-zoom]');
   if (z) { $('oZoomImg').src = z.dataset.zoom; $('oZoomCap').textContent = z.dataset.cap; $('oZoom').classList.remove('hidden'); return; }
   const sh = e.target.closest('[data-oship]'); if (sh) { openShipModal(sh.dataset.oship); return; }
+  const af = e.target.closest('[data-after]');
+  if (af) {
+    const o = amzOrderList.find(x => x.order_id === af.dataset.after); if (!o) return;
+    afterId = o.order_id; $('afOrder').textContent = 'Amazon order ' + afterId;
+    $('afDate').max = todayStr(); $('afDate').value = o.delivered_at || ''; $('afRet').value = o.return_manual || '';
+    $('afModal').classList.remove('hidden'); $('afDate').focus();
+  }
+});
+let afterId = '';
+$('afForm').addEventListener('submit', e => {
+  e.preventDefault();
+  busy($('afSave'), 'Saving…', async () => {
+    await api('amzSetAfter', { order_id: afterId, delivered_at: $('afDate').value, return_manual: $('afRet').value });
+    closeModals(); toast('Saved'); await refreshAll();
+  });
+});
+$('rdForm').addEventListener('submit', e => {
+  e.preventDefault();
+  busy($('rdSave'), 'Saving…', async () => {
+    const r = await api('amzSetReturnDays', { days: Number($('rdDays').value) });
+    afterCfg.return_days = r.return_days; toast('Return days saved'); await refreshAll();
+  });
 });
 
 // ===================== REPORTS =====================
