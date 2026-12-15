@@ -657,6 +657,13 @@ async function refreshAmzSnapshot(env, db) {
   return r;
 }
 
+// True when Amazon already holds our price and a quantity above 0, even if the offer is not active yet
+const OFFER_WAIT_MS = 24 * 3600000; // a new listing counts as "Processing" for this long
+const offerSent = item => {
+  const a = item.attributes || {};
+  const price = (a.purchasable_offer || []).some(o => (o.our_price || []).some(x => (x.schedule || []).some(y => y.value_with_tax > 0)));
+  return price && (a.fulfillment_availability || []).some(f => f.quantity > 0);
+};
 async function amzBoard(env, db) {
   const all = await amzListAll(env, ',attributes');
   if (!all.ok) return json(all);
@@ -684,7 +691,9 @@ async function amzBoard(env, db) {
     else if (issues.some(x => x.severity === 'ERROR')) { state = 'problem'; next = 'Fix the error shown.'; }
     else if (!s.mainImage) { state = 'photos'; next = 'Upload photos (Hero first).'; }
     else if (st.includes('BUYABLE')) { state = (fa && fa.quantity > 0) ? 'live' : 'nostock'; next = state === 'live' ? '' : 'Add stock.'; }
-    else if (!offer) { state = 'nooffer'; next = 'Offer not active yet. Wait a few hours or re-send the offer.'; }
+    else if (!offer && offerSent(i) && Date.now() - Date.parse(s.createdDate) < OFFER_WAIT_MS) { state = 'waiting'; next = 'Amazon has the price and stock. Waiting for it to start selling.'; }
+    else if (!offer && offerSent(i)) { state = 'nooffer'; next = 'Amazon has the price and stock but is not selling it. Check Seller Central for a hold.'; }
+    else if (!offer) { state = 'nooffer'; next = 'Price or stock has not reached Amazon. Push price, then Sync stock.'; }
     else { state = 'waiting'; next = 'Amazon is still processing.'; }
     if (!isParent && issues.length && state === 'live') next = 'Live, but see the warning.';
     // every photo Amazon has for this SKU: main, then other 1–8
