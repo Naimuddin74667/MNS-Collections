@@ -2224,10 +2224,10 @@ function orderProfit(o, sales, v) {
   return s && !s.noStock && s.revenue && s.cost ? estProfit(s, v) : null;
 }
 function afterRow(o, profit) {
-  const a = afterState(o), del = o.delivered_at ? 'Delivered ' + fmtDate(o.delivered_at) : '';
+  const a = afterState(o), del = o.delivered_at ? (o.delivered_est ? 'Delivered around ' : 'Delivered ') + fmtDate(o.delivered_at) : '';
   const plus = `Est. profit ${profit == null ? 'not known (check cost price)' : inr(profit)}`;
   const [cls, label, sub] = {
-    nodate: ['warn', 'Delivery date needed', 'Add it to start the return countdown'],
+    nodate: ['warn', 'Delivery date needed', 'Filled in from Amazon at the next check, or add it yourself'],
     open: ['warn', a.left ? `${a.left} day${a.left === 1 ? '' : 's'} left to return` : 'Last day to return', `${del} · return open till ${fmtDate(a.last)} · ${plus}, not booked yet`],
     wait: ['warn', 'Return window over', `${del} · window closed ${fmtDate(a.last)} · profit books on ${fmtDate(a.book)} if no late return shows up`],
     unchecked: ['warn', 'Returns not checked yet', `${del} · window closed ${fmtDate(a.last)}. Check this order on Amazon, or wait for the returns report`],

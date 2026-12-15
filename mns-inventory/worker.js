@@ -165,7 +165,7 @@ async function ensureTables(db) {
     const have = new Set(results.map(r => r.name));
     for (const [c, t] of cols) if (!have.has(c)) await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${c} ${t}`).run();
   };
-  await addCols('amz_order_meta', [['easy_ship', 'TEXT'], ['packed_at', 'TEXT'], ['packed_by', 'TEXT'],
+  await addCols('amz_order_meta', [['easy_ship', 'TEXT'], ['delivered_est', 'INTEGER'], ['packed_at', 'TEXT'], ['packed_by', 'TEXT'],
     // After delivery: delivery day (IST), return request and 1–3★ seller feedback from Amazon's reports, our own override
     ['delivered_at', 'TEXT'], ['return_date', 'TEXT'], ['return_status', 'TEXT'], ['return_reason', 'TEXT'], ['return_qty', 'INTEGER'],
     ['return_manual', 'TEXT'], ['fb_rating', 'INTEGER'], ['fb_comment', 'TEXT'], ['fb_date', 'TEXT']]);
@@ -925,10 +925,16 @@ async function syncFamilies(env, db, skus) {
 
 // ---- Amazon orders → stock out (no buyer details are read) ----
 // Amazon gives no delivery date, so we save the day (IST) we first see an order change to Delivered.
-// An order that is already Delivered when first seen stays empty: the real day is unknown and is typed in the portal.
+// An order already Delivered when first seen gets Amazon's "last updated" day instead (delivery day or later), marked approximate.
 const deliveredSql = (now, was) => `CASE WHEN delivered_at IS NULL AND ${now} = 'Delivered' AND ${was} IS NOT NULL AND ${was} <> 'Delivered'
           THEN date('now', '+330 minutes') ELSE delivered_at END`;
 const ORDER_LIVE = ['Pending', 'Unshipped', 'PartiallyShipped', 'Shipped', 'InvoiceUnconfirmed', 'Unfulfillable'];
+async function deliveredFallback(db, o) {
+  const t = Date.parse(o.LastUpdateDate || '');
+  if (o.EasyShipShipmentStatus !== 'Delivered' || isNaN(t)) return;
+  await db.prepare('UPDATE amz_order_meta SET delivered_at = ?, delivered_est = 1 WHERE order_id = ? AND delivered_at IS NULL')
+    .bind(new Date(t + 330 * 60000).toISOString().slice(0, 10), o.AmazonOrderId).run();
+}
 async function insertOut(db, productId, qty, unitPrice, note, date) {
   const r = await db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
     VALUES (?, 'out', ?, 'Amazon', ?, ?, ?, ?) RETURNING id`).bind(productId, -qty, unitPrice, note, date, SYNC_USER).first();
@@ -964,6 +970,7 @@ async function amzImportOrders(env, db) {
         delivered_at=${deliveredSql('excluded.easy_ship', 'amz_order_meta.easy_ship').replace(/\bdelivered_at\b/g, 'amz_order_meta.delivered_at')}, updated_at=datetime('now')`)
       .bind(id, o.OrderStatus || '', o.PurchaseDate || null, o.LatestShipDate || null, o.OrderTotal ? Number(o.OrderTotal.Amount) : null,
         o.EasyShipShipmentStatus || null).run();
+    await deliveredFallback(db, o);
     const { results: have } = await db.prepare('SELECT * FROM amz_orders WHERE order_id = ?').bind(id).all();
     if (o.OrderStatus === 'Canceled') {
       for (const h of have.filter(h => h.status === 'imported')) {
@@ -1029,6 +1036,7 @@ async function amzRefreshStatus(env, db) {
       await db.prepare(`UPDATE amz_order_meta SET delivered_at = ${deliveredSql('?', 'easy_ship')}, easy_ship = COALESCE(?, easy_ship),
           status = CASE WHEN shipped_at IS NOT NULL AND ? IN ('Unshipped','PartiallyShipped') THEN status ELSE ? END, updated_at = datetime('now')
         WHERE order_id = ?`).bind(o.EasyShipShipmentStatus || null, o.EasyShipShipmentStatus || null, o.OrderStatus || '', o.OrderStatus || '', o.AmazonOrderId).run();
+      await deliveredFallback(db, o);
       updated++;
     }
     next = (r.data.payload || {}).NextToken || '';
@@ -1298,7 +1306,7 @@ async function amzSetAfter(db, body) {
   const ist = d => new Date(new Date(d).getTime() + 330 * 60000).toISOString().slice(0, 10);
   if (day > ist(Date.now())) return fail('Delivery date is in the future');
   if (o.purchase_date && day < ist(o.purchase_date)) return fail('Delivery date is before the order date');
-  await db.prepare("UPDATE amz_order_meta SET delivered_at=?, return_manual=?, updated_at=datetime('now') WHERE order_id=?").bind(day, manual, id).run();
+  await db.prepare("UPDATE amz_order_meta SET delivered_est = CASE WHEN delivered_at = ?1 THEN delivered_est ELSE NULL END, delivered_at=?1, return_manual=?2, updated_at=datetime('now') WHERE order_id=?3").bind(day, manual, id).run();
   return json({ ok: true });
 }
 
