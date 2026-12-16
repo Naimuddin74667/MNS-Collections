@@ -720,8 +720,13 @@ img,canvas,video,svg{max-width:100%}
         <button class="btn amz-only" id="tRefresh"><i class="ti ti-refresh"></i> Refresh from Amazon</button></div>
       <div id="tStatus"></div>
       <div class="kpis" id="tKpis"></div>
-      <div class="panel"><h3>By SKU</h3><div id="tTable"><p class="hint">Loading…</p></div></div>
-      <p class="hint">Sessions = people who opened the product page on Amazon (your clicks). Conversion = units ÷ sessions. SKUs with 0 sessions are not being found — check title keywords, price, photos, or run a small ad. Updates automatically once a day.</p>
+      <div class="panels w21" style="margin-bottom:16px">
+        <div class="panel"><h3>Per day <select id="tMetric" style="width:auto;margin-left:8px"><option value="sessions">Sessions</option><option value="page_views">Page views</option><option value="units">Units ordered</option></select></h3>
+          <div class="bars" id="tBars" style="height:150px"></div><p class="hint" id="tBarsHint"></p></div>
+        <div class="panel"><h3>Amazon orders today, by hour</h3><div id="tToday"><p class="hint">Loading…</p></div></div>
+      </div>
+      <div class="panel"><h3>By SKU <select id="tDay" style="width:auto;margin-left:8px"><option value="">Whole period</option></select></h3><div id="tTable"><p class="hint">Loading…</p></div></div>
+      <p class="hint">Sessions = people who opened the product page on Amazon (your clicks). Conversion = units ÷ sessions. Amazon publishes visits 24–48 hours late, so the last 2 days can still change. Amazon has no live visitor count. SKUs with 0 sessions are not being found — check title keywords, price, photos, or run a small ad. Updates automatically every 12 hours.</p>
     </div>
 
     <!-- Pricing -->
@@ -1434,12 +1439,12 @@ function periodRange(val) {
   if (val === 'lastmonth') return [new Date(now.getFullYear(), now.getMonth() - 1, 1).toLocaleDateString('en-CA'), new Date(now.getFullYear(), now.getMonth(), 0).toLocaleDateString('en-CA')];
   return [daysAgo(Number(val) - 1), null];
 }
-function bars(el, days, valueOf, endDate) {
+function bars(el, days, valueOf, endDate, fmt = inr) {
   const end = endDate ? new Date(endDate + 'T00:00:00') : new Date();
   const ds = []; for (let i = days - 1; i >= 0; i--) ds.push(new Date(end.getTime() - i * 864e5).toLocaleDateString('en-CA'));
   const vals = ds.map(valueOf), mx = Math.max(...vals, 1), t = todayStr();
   const step = Math.ceil(days / 15);
-  el.innerHTML = ds.map((d, i) => `<div class="b ${d === t ? 'today' : ''}" title="${fmtDate(d)}: ${inr(vals[i])}"><i style="height:${Math.round(vals[i] / mx * 100)}%"></i><small>${i % step === 0 || d === t ? new Date(d + 'T00:00:00').getDate() : '&nbsp;'}</small></div>`).join('');
+  el.innerHTML = ds.map((d, i) => `<div class="b ${d === t ? 'today' : ''}" title="${fmtDate(d)}: ${fmt(vals[i])}"><i style="height:${Math.round(vals[i] / mx * 100)}%"></i><small>${i % step === 0 || d === t ? new Date(d + 'T00:00:00').getDate() : '&nbsp;'}</small></div>`).join('');
 }
 
 // ===================== HOME =====================
@@ -2410,9 +2415,35 @@ function renderReports() {
 $('rPeriod').addEventListener('change', renderReports);
 // ---------- Amazon traffic (sessions / page views per SKU, from the Worker's daily report) ----------
 async function loadTraffic() {
-  try { renderTraffic(await api('amzTraffic')); }
+  loadToday();
+  try { tData = await api('amzTraffic'); renderTraffic(tData); }
   catch (e) { $('tTable').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
+let tData = null;
+async function loadToday() {
+  try {
+    const r = await api('amzToday'), hs = r.hours, sum = k => hs.reduce((s, x) => s + x[k], 0);
+    const mx = Math.max(...hs.map(x => x.orders), 1), now = new Date().getHours();
+    $('tToday').innerHTML = `<p><b>${sum('orders')}</b> orders · <b>${sum('units')}</b> units · <b>${inr(sum('sales'))}</b></p>
+      <div class="bars">${hs.map(x => `<div class="b ${x.h === now ? 'today' : ''}" title="${x.h}:00–${x.h + 1}:00: ${x.orders} orders, ${inr(x.sales)}"><i style="height:${Math.round(x.orders / mx * 100)}%"></i><small>${x.h % 4 ? '&nbsp;' : x.h}</small></div>`).join('')}</div>
+      <p class="hint">Real orders from Amazon, updated ${new Date(r.at).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</p>`;
+  } catch (e) { $('tToday').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
+}
+function renderTrafficBars() {
+  const by = Object.fromEntries((tData.days || []).map(d => [d.date, d])), k = $('tMetric').value;
+  const any = Object.keys(by).length;
+  if (any) bars($('tBars'), 30, d => (by[d] && by[d][k]) || 0, daysAgo(1), v => v.toLocaleString('en-IN'));
+  else $('tBars').innerHTML = '';
+  const s = f => tData.days.reduce((t, d) => t + (d[f] || 0), 0);
+  $('tBarsHint').textContent = !any ? 'The daily chart fills in after the next report.' : s('sessions') ? `${Math.round(s('app_sessions') / s('sessions') * 100)}% of visits came from the Amazon mobile app.` : '';
+}
+$('tMetric').addEventListener('change', () => { if (tData) renderTrafficBars(); });
+$('tDay').addEventListener('change', async () => {
+  const date = $('tDay').value;
+  if (!date) return renderTrafficTable(tData.rows, !!tData.range);
+  try { const r = await api('amzTrafficDay', null, '&date=' + date); if ($('tDay').value === date) renderTrafficTable(r.rows, true); }
+  catch (e) { toast(e.message, true); }
+});
 function renderTraffic(r) {
   const st = r.status, rows = r.rows || [];
   const has = !!r.range;
@@ -2428,11 +2459,16 @@ function renderTraffic(r) {
     ['Units ordered', units], ['Conversion', ses ? (units / ses * 100).toFixed(1) + '%' : '—'], ['Sales', inr(sum('sales'))],
     ['SKUs with 0 visits', zero, '', zero ? 'warn' : '']]
     .map(([l, v, s, c]) => `<div class="kpi ${c || ''}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('') : '';
-  $('tTable').innerHTML = rows.length && has ? `<div style="overflow-x:auto"><table><tr><th>SKU</th><th>Name</th><th>ASIN</th><th class="num">Sessions</th><th class="num">Page views</th><th class="num">Units</th><th class="num">Conversion</th><th class="num">Sales</th><th></th></tr>
+  renderTrafficBars();
+  $('tDay').innerHTML = '<option value="">Whole period</option>' + (r.days || []).filter(d => d.sku_at).reverse().map(d => `<option value="${d.date}">${fmtDate(d.date)}</option>`).join('');
+  renderTrafficTable(rows, has);
+}
+function renderTrafficTable(rows, has) {
+  $('tTable').innerHTML = rows.length && has ? `<div style="overflow-x:auto"><table><tr><th>SKU</th><th>Name</th><th>ASIN</th><th class="num">Sessions</th><th class="num">Page views</th><th class="num">Units</th><th class="num">Conversion</th><th class="num">Buy Box</th><th class="num">Sales</th><th></th></tr>
     ${rows.map(x => `<tr><td>${esc(x.sku)}</td><td>${esc(x.name || '—')}</td>
       <td>${x.asin ? `<a href="https://www.amazon.in/dp/${esc(x.asin)}" target="_blank" rel="noopener" class="muted">${esc(x.asin)}</a>` : '<span class="muted">—</span>'}</td>
       <td class="num">${x.sessions}</td><td class="num">${x.page_views}</td><td class="num">${x.units}</td>
-      <td class="num">${x.sessions ? (x.units / x.sessions * 100).toFixed(1) + '%' : '—'}</td><td class="num">${inr(x.sales)}</td>
+      <td class="num">${x.sessions ? (x.units / x.sessions * 100).toFixed(1) + '%' : '—'}</td><td class="num">${x.sessions ? Math.round(x.buy_box_pct) + '%' : '—'}</td><td class="num">${inr(x.sales)}</td>
       <td>${x.sessions ? '' : '<span class="st bad">No visits</span>'}</td></tr>`).join('')}</table></div>`
     : `<p class="hint">${has ? 'No SKUs found.' : 'Nothing to show yet.'}</p>`;
 }

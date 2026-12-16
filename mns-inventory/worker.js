@@ -153,6 +153,26 @@ async function ensureTables(db) {
       unit_session_pct REAL,
       buy_box_pct REAL,
       updated_at TEXT NOT NULL DEFAULT (datetime('now')))`),
+    // One row per day (whole store). sku_at = when that day's per-SKU split was last saved
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_traffic_date (
+      date TEXT PRIMARY KEY,
+      sessions INTEGER,
+      app_sessions INTEGER,
+      page_views INTEGER,
+      units INTEGER,
+      sales REAL,
+      buy_box_pct REAL,
+      sku_at TEXT)`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS amz_traffic_day (
+      date TEXT NOT NULL,
+      sku TEXT NOT NULL,
+      asin TEXT,
+      sessions INTEGER,
+      page_views INTEGER,
+      units INTEGER,
+      sales REAL,
+      buy_box_pct REAL,
+      PRIMARY KEY (date, sku))`),
     db.prepare(`CREATE TABLE IF NOT EXISTS listings (
       parent TEXT PRIMARY KEY,
       data TEXT NOT NULL,
@@ -1405,20 +1425,28 @@ function familyNameOf(items) {
 // Uses GET_SALES_AND_TRAFFIC_REPORT — needs the Brand Analytics role on the SP-API app (403 without it).
 //   POST ?action=amzTrafficRequest { days? }  → ask Amazon to build the report (default last 30 days)
 //   GET  ?action=amzTrafficFetch              → if the report is ready, download it into amz_traffic
-//   GET  ?action=amzTraffic                   → { range, status, rows } saved numbers, any logged-in user
-// The cron also requests a fresh 30-day report once a day and collects it when ready.
-async function amzTrafficRequest(env, db, days) {
-  days = Math.min(Math.max(parseInt(days, 10) || 30, 1), 90);
-  const end = new Date(); end.setUTCDate(end.getUTCDate() - 1);           // yesterday: today's data is incomplete
-  const start = new Date(end); start.setUTCDate(start.getUTCDate() - (days - 1));
-  const range = { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10), days };
-  const r = await spCall(env, 'POST', '/reports/2021-06-30/reports', {
+//   GET  ?action=amzTraffic                   → { range, status, rows, days } saved numbers, any logged-in user
+//   GET  ?action=amzTrafficDay&date=          → { rows } one day split by SKU
+//   GET  ?action=amzToday                     → { hours } today's real orders per hour (IST), saved for 5 minutes
+// The cron requests a fresh 30-day report every 12 hours and collects it when ready.
+// Amazon's SKU split is a total for the whole report range, so the cron also asks for single-day reports
+// (one at a time, newest first) to build the per-SKU daily history.
+const DAY_MS = 24 * 3600000;
+const istDate = (ms = Date.now()) => new Date(ms + 5.5 * 3600000).toISOString().slice(0, 10);
+function trafficReportCreate(env, start, end) {
+  return spCall(env, 'POST', '/reports/2021-06-30/reports', {
     reportType: 'GET_SALES_AND_TRAFFIC_REPORT',
     marketplaceIds: [SP_MARKETPLACE],
-    dataStartTime: range.start + 'T00:00:00Z',
-    dataEndTime: range.end + 'T23:59:59Z',
+    dataStartTime: start + 'T00:00:00Z',
+    dataEndTime: end + 'T23:59:59Z',
     reportOptions: { dateGranularity: 'DAY', asinGranularity: 'SKU' },
   });
+}
+async function amzTrafficRequest(env, db, days) {
+  days = Math.min(Math.max(parseInt(days, 10) || 30, 1), 90);
+  // up to yesterday (India time): today's data is incomplete
+  const range = { start: istDate(Date.now() - days * DAY_MS), end: istDate(Date.now() - DAY_MS), days };
+  const r = await trafficReportCreate(env, range.start, range.end);
   const state = { at: new Date().toISOString(), range };
   if (!r.ok) {
     const msg = (r.data.errors && r.data.errors[0] && r.data.errors[0].message) || ('HTTP ' + r.status);
@@ -1433,6 +1461,43 @@ async function gunzipText(buf) {
   return await new Response(stream).text();
 }
 
+// → { pending } | { error, final } | { rows (per SKU), dates (per day) }. final = this report will never succeed
+async function trafficReportRead(env, reportId) {
+  const rep = await spCall(env, 'GET', '/reports/2021-06-30/reports/' + encodeURIComponent(reportId));
+  if (!rep.ok) return { error: 'Report status HTTP ' + rep.status };
+  const ps = rep.data.processingStatus;
+  if (ps === 'IN_QUEUE' || ps === 'IN_PROGRESS') return { pending: ps };
+  if (ps !== 'DONE') return { final: true, error: 'Report ' + ps + (ps === 'FATAL' ? ' (often: no data for this range, or missing role)' : '') };
+
+  const doc = await spCall(env, 'GET', '/reports/2021-06-30/documents/' + encodeURIComponent(rep.data.reportDocumentId));
+  if (!doc.ok || !doc.data.url) return { error: 'Report document HTTP ' + doc.status };
+  const file = await fetch(doc.data.url);                                   // pre-signed URL, no auth header
+  if (!file.ok) return { error: 'Report download HTTP ' + file.status };
+  const buf = await file.arrayBuffer();
+  const data = JSON.parse(doc.data.compressionAlgorithm === 'GZIP' ? await gunzipText(buf) : new TextDecoder().decode(buf));
+  const amount = x => (x && x.amount) || 0;
+
+  const rows = (data.salesAndTrafficByAsin || []).map(a => {
+    const t = a.trafficByAsin || {}, sl = a.salesByAsin || {};
+    return { sku: String(a.sku || a.childAsin || '').toUpperCase(), asin: a.childAsin || '', parent_asin: a.parentAsin || '',
+      sessions: t.sessions || 0, page_views: t.pageViews || 0, units: sl.unitsOrdered || 0, sales: amount(sl.orderedProductSales),
+      unit_session_pct: t.unitSessionPercentage || 0, buy_box_pct: t.buyBoxPercentage || 0 };
+  }).filter(r => r.sku);
+  const dates = (data.salesAndTrafficByDate || []).map(d => {
+    const t = d.trafficByDate || {}, sl = d.salesByDate || {};
+    return { date: String(d.date || '').slice(0, 10), sessions: t.sessions || 0, app_sessions: t.mobileAppSessions || 0,
+      page_views: t.pageViews || 0, units: sl.unitsOrdered || 0, sales: amount(sl.orderedProductSales), buy_box_pct: t.buyBoxPercentage || 0 };
+  }).filter(d => d.date);
+  return { rows, dates };
+}
+// Later reports overwrite earlier ones: Amazon keeps correcting the last 2–3 days
+function saveDates(db, dates) {
+  const up = db.prepare(`INSERT INTO amz_traffic_date (date, sessions, app_sessions, page_views, units, sales, buy_box_pct) VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(date) DO UPDATE SET sessions=excluded.sessions, app_sessions=excluded.app_sessions, page_views=excluded.page_views,
+      units=excluded.units, sales=excluded.sales, buy_box_pct=excluded.buy_box_pct`);
+  return dates.map(d => up.bind(d.date, d.sessions, d.app_sessions, d.page_views, d.units, d.sales, d.buy_box_pct));
+}
+
 async function amzTrafficFetch(env, db) {
   const state = JSON.parse(await kvGet(db, 'traffic_req') || 'null');
   if (!state) return { status: 'none', message: 'No report requested yet' };
@@ -1440,35 +1505,19 @@ async function amzTrafficFetch(env, db) {
   if (!state.reportId) return { status: 'none' };
   if (state.done) return { status: 'done', range: state.range, saved: state.saved };
 
-  const rep = await spCall(env, 'GET', '/reports/2021-06-30/reports/' + encodeURIComponent(state.reportId));
-  if (!rep.ok) return { status: 'error', error: 'Report status HTTP ' + rep.status };
-  const ps = rep.data.processingStatus;
-  if (ps === 'IN_QUEUE' || ps === 'IN_PROGRESS') return { status: 'pending', processingStatus: ps, range: state.range };
-  if (ps !== 'DONE') {
-    state.error = 'Report ' + ps + (ps === 'FATAL' ? ' (often: no data for this range, or missing role)' : '');
-    await kvSet(db, 'traffic_req', JSON.stringify(state));
-    return { status: 'error', error: state.error, range: state.range };
+  const rep = await trafficReportRead(env, state.reportId);
+  if (rep.pending) return { status: 'pending', processingStatus: rep.pending, range: state.range };
+  if (rep.error) {
+    if (rep.final) { state.error = rep.error; await kvSet(db, 'traffic_req', JSON.stringify(state)); }
+    return { status: 'error', error: rep.error, range: state.range };
   }
-
-  const doc = await spCall(env, 'GET', '/reports/2021-06-30/documents/' + encodeURIComponent(rep.data.reportDocumentId));
-  if (!doc.ok || !doc.data.url) return { status: 'error', error: 'Report document HTTP ' + doc.status };
-  const file = await fetch(doc.data.url);                                   // pre-signed URL, no auth header
-  const buf = await file.arrayBuffer();
-  const text = doc.data.compressionAlgorithm === 'GZIP' ? await gunzipText(buf) : new TextDecoder().decode(buf);
-  const data = JSON.parse(text);
-
-  const rows = (data.salesAndTrafficByAsin || []).map(a => {
-    const t = a.trafficByAsin || {}, sl = a.salesByAsin || {};
-    return { sku: String(a.sku || a.childAsin || '').toUpperCase(), asin: a.childAsin || '', parent_asin: a.parentAsin || '',
-      sessions: t.sessions || 0, page_views: t.pageViews || 0, units: sl.unitsOrdered || 0,
-      sales: (sl.orderedProductSales && sl.orderedProductSales.amount) || 0,
-      unit_session_pct: t.unitSessionPercentage || 0, buy_box_pct: t.buyBoxPercentage || 0 };
-  }).filter(r => r.sku);
+  const rows = rep.rows;
 
   const ins = db.prepare(`INSERT INTO amz_traffic (sku, asin, parent_asin, sessions, page_views, units, sales, unit_session_pct, buy_box_pct, updated_at)
     VALUES (?,?,?,?,?,?,?,?,?,datetime('now'))`);
   await db.batch([db.prepare('DELETE FROM amz_traffic'),
-    ...rows.map(r => ins.bind(r.sku, r.asin, r.parent_asin, r.sessions, r.page_views, r.units, r.sales, r.unit_session_pct, r.buy_box_pct))]);
+    ...rows.map(r => ins.bind(r.sku, r.asin, r.parent_asin, r.sessions, r.page_views, r.units, r.sales, r.unit_session_pct, r.buy_box_pct)),
+    ...saveDates(db, rep.dates)]);
 
   state.done = true; state.saved = rows.length; state.fetchedAt = new Date().toISOString();
   await kvSet(db, 'traffic_req', JSON.stringify(state));
@@ -1486,15 +1535,82 @@ async function amzTraffic(db) {
     SELECT t.sku, NULL, t.asin, t.sessions, t.page_views, t.units, t.sales, t.unit_session_pct, t.buy_box_pct
     FROM amz_traffic t WHERE t.sku NOT IN (SELECT UPPER(sku) FROM products)
     ORDER BY sessions DESC, sku`).all();
-  return json({ ok: true, range: JSON.parse(await kvGet(db, 'traffic_range') || 'null'),
+  const { results: days } = await db.prepare('SELECT * FROM amz_traffic_date WHERE date >= ? ORDER BY date').bind(istDate(Date.now() - 30 * DAY_MS)).all();
+  return json({ ok: true, days, range: JSON.parse(await kvGet(db, 'traffic_range') || 'null'),
     status: JSON.parse(await kvGet(db, 'traffic_req') || 'null'), rows: results });
 }
 
-// Cron: collect a pending report; request a new one once a day.
+async function amzTrafficDay(db, url) {
+  const date = String(url.searchParams.get('date') || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('date is required (YYYY-MM-DD)');
+  const { results } = await db.prepare(`SELECT p.sku, p.name, t.asin, COALESCE(t.sessions,0) AS sessions, COALESCE(t.page_views,0) AS page_views,
+      COALESCE(t.units,0) AS units, COALESCE(t.sales,0) AS sales, COALESCE(t.buy_box_pct,0) AS buy_box_pct
+    FROM products p LEFT JOIN amz_traffic_day t ON t.sku = UPPER(p.sku) AND t.date = ?1 WHERE p.active = 1
+    UNION
+    SELECT t.sku, NULL, t.asin, t.sessions, t.page_views, t.units, t.sales, t.buy_box_pct
+    FROM amz_traffic_day t WHERE t.date = ?1 AND t.sku NOT IN (SELECT UPPER(sku) FROM products)
+    ORDER BY sessions DESC, sku`).bind(date).all();
+  return json({ ok: true, date, rows: results });
+}
+
+// Today's orders per hour from the Sales API (real orders, no traffic estimate)
+async function amzToday(env, db) {
+  const saved = JSON.parse(await kvGet(db, 'today_hours') || 'null');
+  const date = istDate();
+  if (saved && saved.date === date && Date.now() - Date.parse(saved.at) < 5 * 60000) return json({ ok: true, ...saved });
+  const nextHour = new Date((Math.floor((Date.now() + 5.5 * 3600000) / 3600000) + 1) * 3600000).toISOString().slice(0, 19);
+  const q = new URLSearchParams({ marketplaceIds: SP_MARKETPLACE, granularity: 'Hour', granularityTimeZone: 'Asia/Kolkata',
+    interval: `${date}T00:00:00+05:30--${nextHour}+05:30` });
+  const r = await spCall(env, 'GET', '/sales/v1/orderMetrics?' + q);
+  if (!r.ok) return fail('Amazon hourly orders: ' + ((r.data.errors && r.data.errors[0] && r.data.errors[0].message) || 'HTTP ' + r.status), 502);
+  const hours = Array.from({ length: 24 }, (_, h) => ({ h, orders: 0, units: 0, sales: 0 }));
+  for (const m of r.data.payload || []) {
+    const at = Date.parse(String(m.interval || '').split('--')[0]);
+    if (!at || istDate(at) !== date) continue;
+    const x = hours[new Date(at + 5.5 * 3600000).getUTCHours()];
+    x.orders += m.orderCount || 0; x.units += m.unitCount || 0; x.sales += Number((m.totalSales && m.totalSales.amount) || 0);
+  }
+  const out = { date, at: new Date().toISOString(), hours };
+  await kvSet(db, 'today_hours', JSON.stringify(out));
+  return json({ ok: true, ...out });
+}
+
+// One single-day report at a time. A day is read again every 12 hours until 3 days after it ended, then left alone.
+async function trafficDayCron(env, db) {
+  const req = JSON.parse(await kvGet(db, 'traffic_day_req') || 'null');
+  if (req && req.error && Date.now() - Date.parse(req.at) < 6 * 3600000) return;
+  if (req && req.reportId && Date.now() - Date.parse(req.at) < 6 * 3600000) {
+    const rep = await trafficReportRead(env, req.reportId);
+    if (rep.pending || (rep.error && !rep.final)) return;
+    const mark = db.prepare(`INSERT INTO amz_traffic_date (date, sku_at) VALUES (?1, ?2) ON CONFLICT(date) DO UPDATE SET sku_at = ?2`).bind(req.date, new Date().toISOString());
+    if (rep.error) await mark.run();   // no report for this day: move on so older days are not blocked
+    else {
+      const ins = db.prepare('INSERT INTO amz_traffic_day (date, sku, asin, sessions, page_views, units, sales, buy_box_pct) VALUES (?,?,?,?,?,?,?,?)');
+      await db.batch([db.prepare('DELETE FROM amz_traffic_day WHERE date = ?').bind(req.date),
+        ...rep.rows.map(r => ins.bind(req.date, r.sku, r.asin, r.sessions, r.page_views, r.units, r.sales, r.buy_box_pct)),
+        ...saveDates(db, rep.dates), mark]);
+    }
+    await kvSet(db, 'traffic_day_req', 'null');
+  }
+  const { results } = await db.prepare('SELECT date, sku_at FROM amz_traffic_date WHERE sku_at IS NOT NULL').all();
+  const readAt = Object.fromEntries(results.map(r => [r.date, Date.parse(r.sku_at)]));
+  for (let i = 1; i <= 30; i++) {
+    const date = istDate(Date.now() - i * DAY_MS), at = readAt[date];
+    const settled = Date.parse(date + 'T00:00:00+05:30') + 4 * DAY_MS;
+    if (at && (at >= settled || Date.now() - at < 12 * 3600000)) continue;
+    const r = await trafficReportCreate(env, date, date);
+    await kvSet(db, 'traffic_day_req', JSON.stringify({ date, at: new Date().toISOString(),
+      ...(r.ok ? { reportId: r.data.reportId } : { error: 'HTTP ' + r.status }) }));
+    return;
+  }
+}
+
+// Cron: collect a pending report; request a new one every 12 hours. Daily SKU history only once the main report works.
 async function trafficCron(env, db) {
   const state = JSON.parse(await kvGet(db, 'traffic_req') || 'null');
-  if (state && state.reportId && !state.done && !state.error) { await amzTrafficFetch(env, db); return; }
-  if (!state || Date.now() - Date.parse(state.at) > 24 * 3600 * 1000) await amzTrafficRequest(env, db, 30);
+  if (state && state.reportId && !state.done && !state.error) await amzTrafficFetch(env, db);
+  else if (!state || Date.now() - Date.parse(state.at) > 12 * 3600 * 1000) await amzTrafficRequest(env, db, 30);
+  else if (state.done) await trafficDayCron(env, db);
 }
 
 // Shop category names: fix common spellings and use plurals (Earing → Earrings)
@@ -1634,6 +1750,8 @@ export default {
         case 'amzOrders': return amzOrders(db);
         case 'amzSetPacked': return amzSetPacked(db, body, user);
         case 'amzTraffic': return amzTraffic(db);
+        case 'amzTrafficDay': return amzTrafficDay(db, url);
+        case 'amzToday': return amzToday(env, db);
       }
 
       // Admin only
