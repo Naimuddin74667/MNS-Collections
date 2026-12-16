@@ -2440,10 +2440,15 @@ function renderTrafficBars() {
 $('tMetric').addEventListener('change', () => { if (tData) renderTrafficBars(); });
 $('tDay').addEventListener('change', async () => {
   const date = $('tDay').value;
-  if (!date) return renderTrafficTable(tData.rows, !!tData.range);
-  try { const r = await api('amzTrafficDay', null, '&date=' + date); if ($('tDay').value === date) renderTrafficTable(r.rows, true); }
+  if (!date) return renderTrafficTable(tData.rows, !!tData.range, trafficTotal('sessions'));
+  try { const r = await api('amzTrafficDay', null, '&date=' + date); if ($('tDay').value === date) renderTrafficTable(r.rows, true, (tData.days.find(d => d.date === date) || {}).sessions || 0); }
   catch (e) { toast(e.message, true); }
 });
+// Store totals come from Amazon's per-day numbers; the SKU split can miss visits, so it is never used for totals
+const trafficTotal = k => { const g = tData.range; return g ? (tData.days || []).filter(d => d.date >= g.start && d.date <= g.end).reduce((s, d) => s + Number(d[k] || 0), 0) : 0; };
+const skuVisits = rows => rows.reduce((s, x) => s + Number(x.sessions || 0), 0);
+// "No visits" is only trustworthy when the SKUs add up to (nearly) the store total
+const splitComplete = (rows, total) => skuVisits(rows) >= total * 0.9;
 function renderTraffic(r) {
   const st = r.status, rows = r.rows || [];
   const has = !!r.range;
@@ -2453,23 +2458,24 @@ function renderTraffic(r) {
   else if (st && st.reportId && !st.done) msg = `<div class="panel" style="margin-bottom:16px"><span class="st waiting">Waiting</span> Amazon is building the report — it appears here automatically within 15 minutes.</div>`;
   else if (!has) msg = `<div class="panel" style="margin-bottom:16px"><span class="st muted">No data yet</span> The first report is requested automatically within a day${isAdmin() ? ', or press Refresh from Amazon' : ''}.</div>`;
   $('tStatus').innerHTML = msg;
-  const sum = k => rows.reduce((s, x) => s + Number(x[k] || 0), 0);
-  const ses = sum('sessions'), units = sum('units'), zero = rows.filter(x => x.name && !x.sessions).length;
+  const sum = trafficTotal;
+  const ses = sum('sessions'), full = splitComplete(rows, ses), units = sum('units'), zero = rows.filter(x => x.name && !x.sessions).length;
   $('tKpis').innerHTML = has ? [['Sessions', ses.toLocaleString('en-IN')], ['Page views', sum('page_views').toLocaleString('en-IN')],
     ['Units ordered', units], ['Conversion', ses ? (units / ses * 100).toFixed(1) + '%' : '—'], ['Sales', inr(sum('sales'))],
-    ['SKUs with 0 visits', zero, '', zero ? 'warn' : '']]
+    ['SKUs with 0 visits', full ? zero : '—', full ? '' : 'SKU split incomplete', full && zero ? 'warn' : '']]
     .map(([l, v, s, c]) => `<div class="kpi ${c || ''}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('') : '';
   renderTrafficBars();
   $('tDay').innerHTML = '<option value="">Whole period</option>' + (r.days || []).filter(d => d.sku_at).reverse().map(d => `<option value="${d.date}">${fmtDate(d.date)}</option>`).join('');
-  renderTrafficTable(rows, has);
+  renderTrafficTable(rows, has, ses);
 }
-function renderTrafficTable(rows, has) {
-  $('tTable').innerHTML = rows.length && has ? `<div style="overflow-x:auto"><table><tr><th>SKU</th><th>Name</th><th>ASIN</th><th class="num">Sessions</th><th class="num">Page views</th><th class="num">Units</th><th class="num">Conversion</th><th class="num">Buy Box</th><th class="num">Sales</th><th></th></tr>
+function renderTrafficTable(rows, has, total) {
+  const full = splitComplete(rows, total), gap = total - skuVisits(rows);
+  $('tTable').innerHTML = rows.length && has ? `${full ? '' : `<p class="hint"><span class="st waiting">Incomplete</span> ${gap} of ${total} visits are not matched to a SKU yet, so 0 here may not mean no visits.</p>`}<div style="overflow-x:auto"><table><tr><th>SKU</th><th>Name</th><th>ASIN</th><th class="num">Sessions</th><th class="num">Page views</th><th class="num">Units</th><th class="num">Conversion</th><th class="num">Buy Box</th><th class="num">Sales</th><th></th></tr>
     ${rows.map(x => `<tr><td>${esc(x.sku)}</td><td>${esc(x.name || '—')}</td>
       <td>${x.asin ? `<a href="https://www.amazon.in/dp/${esc(x.asin)}" target="_blank" rel="noopener" class="muted">${esc(x.asin)}</a>` : '<span class="muted">—</span>'}</td>
       <td class="num">${x.sessions}</td><td class="num">${x.page_views}</td><td class="num">${x.units}</td>
       <td class="num">${x.sessions ? (x.units / x.sessions * 100).toFixed(1) + '%' : '—'}</td><td class="num">${x.sessions ? Math.round(x.buy_box_pct) + '%' : '—'}</td><td class="num">${inr(x.sales)}</td>
-      <td>${x.sessions ? '' : '<span class="st bad">No visits</span>'}</td></tr>`).join('')}</table></div>`
+      <td>${x.sessions || !full ? '' : '<span class="st bad">No visits</span>'}</td></tr>`).join('')}</table></div>`
     : `<p class="hint">${has ? 'No SKUs found.' : 'Nothing to show yet.'}</p>`;
 }
 $('tRefresh').addEventListener('click', e => busy(e.currentTarget, 'Asking Amazon…', async () => {
