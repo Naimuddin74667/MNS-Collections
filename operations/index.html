@@ -718,6 +718,9 @@ img,canvas,video,svg{max-width:100%}
       <div class="page-h"><h1>Amazon traffic</h1><span class="grow"></span>
         <span class="muted" id="tRange"></span>
         <button class="btn amz-only" id="tRefresh"><i class="ti ti-refresh"></i> Refresh from Amazon</button></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
+        <div class="seg" id="tPeriod" style="max-width:100%;overflow-x:auto;white-space:nowrap"><button data-p="today">Today</button><button data-p="yesterday">Yesterday</button><button data-p="week">This week</button><button data-p="month">This month</button><button data-p="30" class="on">Last 30 days</button></div>
+        <input type="date" id="tPick" aria-label="Pick a day" title="Pick a day" style="width:auto"></div>
       <div id="tStatus"></div>
       <div class="kpis" id="tKpis"></div>
       <div class="panels w21" style="margin-bottom:16px">
@@ -725,7 +728,7 @@ img,canvas,video,svg{max-width:100%}
           <div class="bars" id="tBars" style="height:150px"></div><p class="hint" id="tBarsHint"></p></div>
         <div class="panel"><h3>Amazon orders today, by hour</h3><div id="tToday"><p class="hint">Loading…</p></div></div>
       </div>
-      <div class="panel"><h3>By SKU <select id="tDay" style="width:auto;margin-left:8px"><option value="">Whole period</option></select></h3><div id="tTable"><p class="hint">Loading…</p></div></div>
+      <div class="panel"><h3>By SKU</h3><div id="tTable"><p class="hint">Loading…</p></div></div>
       <p class="hint">Sessions = people who opened the product page on Amazon (your clicks). Conversion = units ÷ sessions. Amazon publishes visits 24–48 hours late, so the last 2 days can still change. Amazon has no live visitor count. SKUs with 0 sessions are not being found — check title keywords, price, photos, or run a small ad. Updates automatically every 12 hours.</p>
     </div>
 
@@ -2416,13 +2419,41 @@ $('rPeriod').addEventListener('change', renderReports);
 // ---------- Amazon traffic (sessions / page views per SKU, from the Worker's daily report) ----------
 async function loadTraffic() {
   loadToday();
-  try { tData = await api('amzTraffic'); renderTraffic(tData); }
+  try { tData = await api('amzTraffic'); $('tPick').max = todayStr(); renderTraffic(tData); await loadTrafficRows(); }
   catch (e) { $('tTable').innerHTML = `<p class="hint">${esc(e.message)}</p>`; }
 }
-let tData = null;
+let tData = null, tToday = null, tPeriod = '30', tRows = null;   // tPeriod: today | yesterday | week | month | 30 | YYYY-MM-DD
+// Visits exist only up to yesterday. The week starts on Monday.
+function trafficRange() {
+  const y = daysAgo(1), t = new Date();
+  if (tPeriod === 'today') return null;
+  if (tPeriod === 'yesterday') return { start: y, end: y };
+  if (tPeriod === 'week') return { start: daysAgo((t.getDay() + 6) % 7), end: y };
+  if (tPeriod === 'month') return { start: todayStr().slice(0, 8) + '01', end: y };
+  if (tPeriod === '30') return tData.range && { start: tData.range.start, end: tData.range.end };
+  return { start: tPeriod, end: tPeriod };
+}
+async function setTrafficPeriod(p) {
+  tPeriod = p; tRows = null;
+  document.querySelectorAll('#tPeriod button').forEach(b => b.classList.toggle('on', b.dataset.p === p));
+  if (/^\d{4}-/.test(p)) $('tPick').value = p; else $('tPick').value = '';
+  if (tData) renderTraffic(tData);
+  await loadTrafficRows();
+}
+// Per-SKU rows for the chosen days (Last 30 days comes ready-made with amzTraffic)
+async function loadTrafficRows() {
+  const p = tPeriod, g = tData && trafficRange();
+  if (p === '30' || !g || g.start > g.end) return;
+  try { const r = await api('amzTrafficDay', null, `&from=${g.start}&to=${g.end}`); if (tPeriod === p) { tRows = r.rows; renderTraffic(tData); } }
+  catch (e) { toast(e.message, true); }
+}
+$('tPeriod').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) setTrafficPeriod(b.dataset.p); });
+$('tPick').addEventListener('change', () => { const v = $('tPick').value; setTrafficPeriod(!v ? '30' : v === todayStr() ? 'today' : v); });
 async function loadToday() {
   try {
     const r = await api('amzToday'), hs = r.hours, sum = k => hs.reduce((s, x) => s + x[k], 0);
+    tToday = { orders: sum('orders'), units: sum('units'), sales: sum('sales') };
+    if (tPeriod === 'today' && tData) renderTraffic(tData);
     const mx = Math.max(...hs.map(x => x.orders), 1), now = new Date().getHours();
     $('tToday').innerHTML = `<p><b>${sum('orders')}</b> orders · <b>${sum('units')}</b> units · <b>${inr(sum('sales'))}</b></p>
       <div class="bars">${hs.map(x => `<div class="b ${x.h === now ? 'today' : ''}" title="${x.h}:00–${x.h + 1}:00: ${x.orders} orders, ${inr(x.sales)}"><i style="height:${Math.round(x.orders / mx * 100)}%"></i><small>${x.h % 4 ? '&nbsp;' : x.h}</small></div>`).join('')}</div>
@@ -2431,41 +2462,54 @@ async function loadToday() {
 }
 function renderTrafficBars() {
   const by = Object.fromEntries((tData.days || []).map(d => [d.date, d])), k = $('tMetric').value;
-  const any = Object.keys(by).length;
-  if (any) bars($('tBars'), 30, d => (by[d] && by[d][k]) || 0, daysAgo(1), v => v.toLocaleString('en-IN'));
+  const any = Object.keys(by).length, g = trafficRange();
+  // One day (or today) makes no chart: keep the last 30 days there
+  const n = g && g.start < g.end ? Math.round((Date.parse(g.end) - Date.parse(g.start)) / 864e5) + 1 : 30;
+  if (any) bars($('tBars'), n, d => (by[d] && by[d][k]) || 0, n === 30 || !g ? daysAgo(1) : g.end, v => v.toLocaleString('en-IN'));
   else $('tBars').innerHTML = '';
-  const s = f => tData.days.reduce((t, d) => t + (d[f] || 0), 0);
-  $('tBarsHint').textContent = !any ? 'The daily chart fills in after the next report.' : s('sessions') ? `${Math.round(s('app_sessions') / s('sessions') * 100)}% of visits came from the Amazon mobile app.` : '';
+  const ses = trafficTotal('sessions');
+  $('tBarsHint').textContent = !any ? 'The daily chart fills in after the next report.'
+    : (ses ? `${Math.round(trafficTotal('app_sessions') / ses * 100)}% of visits came from the Amazon mobile app.` : '') + (!g || g.start >= g.end ? ' Chart shows the last 30 days.' : '');
 }
 $('tMetric').addEventListener('change', () => { if (tData) renderTrafficBars(); });
-$('tDay').addEventListener('change', async () => {
-  const date = $('tDay').value;
-  if (!date) return renderTrafficTable(tData.rows, !!tData.range, trafficTotal('sessions'));
-  try { const r = await api('amzTrafficDay', null, '&date=' + date); if ($('tDay').value === date) renderTrafficTable(r.rows, true, (tData.days.find(d => d.date === date) || {}).sessions || 0); }
-  catch (e) { toast(e.message, true); }
-});
 // Store totals come from Amazon's per-day numbers; the SKU split can miss visits, so it is never used for totals
-const trafficTotal = k => { const g = tData.range; return g ? (tData.days || []).filter(d => d.date >= g.start && d.date <= g.end).reduce((s, d) => s + Number(d[k] || 0), 0) : 0; };
+const trafficTotal = k => { const g = trafficRange(); return g ? (tData.days || []).filter(d => d.date >= g.start && d.date <= g.end).reduce((s, d) => s + Number(d[k] || 0), 0) : 0; };
 const skuVisits = rows => rows.reduce((s, x) => s + Number(x.sessions || 0), 0);
 // "No visits" is only trustworthy when the SKUs add up to (nearly) the store total
 const splitComplete = (rows, total) => skuVisits(rows) >= total * 0.9;
 function renderTraffic(r) {
-  const st = r.status, rows = r.rows || [];
-  const has = !!r.range;
-  $('tRange').textContent = has ? `${r.range.start} → ${r.range.end} (${r.range.days} days)` : '';
+  const st = r.status, g = trafficRange(), isToday = tPeriod === 'today';
+  const days = g ? (r.days || []).filter(d => d.date >= g.start && d.date <= g.end) : [];
+  const has = !!r.range && days.length > 0, rows = (tPeriod === '30' ? r.rows : tRows) || [];
+  $('tRange').textContent = isToday ? fmtDate(todayStr()) : !g || g.start > g.end ? '' : g.start === g.end ? fmtDate(g.start) : `${fmtDate(g.start)} → ${fmtDate(g.end)}`;
   let msg = '';
   if (st && st.error) msg = `<div class="panel" style="margin-bottom:16px"><span class="st bad">Not updated</span> ${esc(st.error)}</div>`;
   else if (st && st.reportId && !st.done) msg = `<div class="panel" style="margin-bottom:16px"><span class="st waiting">Waiting</span> Amazon is building the report — it appears here automatically within 15 minutes.</div>`;
-  else if (!has) msg = `<div class="panel" style="margin-bottom:16px"><span class="st muted">No data yet</span> The first report is requested automatically within a day${isAdmin() ? ', or press Refresh from Amazon' : ''}.</div>`;
+  else if (!r.range) msg = `<div class="panel" style="margin-bottom:16px"><span class="st muted">No data yet</span> The first report is requested automatically within a day${isAdmin() ? ', or press Refresh from Amazon' : ''}.</div>`;
+  const note = t => `<div class="panel" style="margin-bottom:16px"><span class="st muted">Note</span> ${t}</div>`;
+  if (r.range) {
+    if (isToday) msg += note('Amazon publishes visits 24–48 hours late, so today shows real orders only.');
+    else if (g.start > g.end) msg += note('No full day in this period yet. Today’s visits are published 24–48 hours later.');
+    else if (!has) msg += note('No traffic data saved for these days.');
+    else if (g.end >= daysAgo(2)) msg += note('The last 2 days can still change: Amazon publishes visits 24–48 hours late.');
+  }
   $('tStatus').innerHTML = msg;
+  if (isToday) {
+    const t = tToday;
+    $('tKpis').innerHTML = [['Orders', t ? t.orders : '…'], ['Units ordered', t ? t.units : '…'], ['Sales', t ? inr(t.sales) : '…'], ['Sessions', '—', 'not published yet']]
+      .map(([l, v, s]) => `<div class="kpi"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('');
+    renderTrafficBars();
+    $('tTable').innerHTML = '<p class="hint">Visits per product for today appear here 24–48 hours later, under Yesterday or the date picker.</p>';
+    return;
+  }
   const sum = trafficTotal;
   const ses = sum('sessions'), full = splitComplete(rows, ses), units = sum('units'), zero = rows.filter(x => x.name && !x.sessions).length;
   $('tKpis').innerHTML = has ? [['Sessions', ses.toLocaleString('en-IN')], ['Page views', sum('page_views').toLocaleString('en-IN')],
     ['Units ordered', units], ['Conversion', ses ? (units / ses * 100).toFixed(1) + '%' : '—'], ['Sales', inr(sum('sales'))],
-    ['SKUs with 0 visits', full ? zero : '—', full ? '' : 'SKU split incomplete', full && zero ? 'warn' : '']]
+    ['SKUs with 0 visits', full ? zero : '—', full ? '' : rows.length ? 'SKU split incomplete' : '', full && zero ? 'warn' : '']]
     .map(([l, v, s, c]) => `<div class="kpi ${c || ''}"><div class="l">${l}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`).join('') : '';
   renderTrafficBars();
-  $('tDay').innerHTML = '<option value="">Whole period</option>' + (r.days || []).filter(d => d.sku_at).reverse().map(d => `<option value="${d.date}">${fmtDate(d.date)}</option>`).join('');
+  if (has && tPeriod !== '30' && !tRows) { $('tTable').innerHTML = '<p class="hint">Loading…</p>'; return; }
   renderTrafficTable(rows, has, ses);
 }
 function renderTrafficTable(rows, has, total) {

@@ -1426,7 +1426,7 @@ function familyNameOf(items) {
 //   POST ?action=amzTrafficRequest { days? }  → ask Amazon to build the report (default last 30 days)
 //   GET  ?action=amzTrafficFetch              → if the report is ready, download it into amz_traffic
 //   GET  ?action=amzTraffic                   → { range, status, rows, days } saved numbers, any logged-in user
-//   GET  ?action=amzTrafficDay&date=          → { rows } one day split by SKU
+//   GET  ?action=amzTrafficDay&from=&to=      → { rows } those days added up per SKU (date= for a single day)
 //   GET  ?action=amzToday                     → { hours } today's real orders per hour (IST), saved for 5 minutes
 // The cron requests a fresh 30-day report every 12 hours and collects it when ready.
 // Amazon's SKU split is a total for the whole report range, so the cron also asks for single-day reports
@@ -1562,16 +1562,21 @@ async function amzTraffic(db) {
 }
 
 async function amzTrafficDay(db, url) {
-  const date = String(url.searchParams.get('date') || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail('date is required (YYYY-MM-DD)');
-  const { results } = await db.prepare(`SELECT p.sku, p.name, t.asin, COALESCE(t.sessions,0) AS sessions, COALESCE(t.page_views,0) AS page_views,
+  const q = k => String(url.searchParams.get(k) || ''), from = q('from') || q('date'), to = q('to') || from;
+  if (![from, to].every(d => /^\d{4}-\d{2}-\d{2}$/.test(d))) return fail('from and to are required (YYYY-MM-DD)');
+  // Buy Box % is weighted by visits, so a quiet day does not count as much as a busy one
+  const { results } = await db.prepare(`WITH t AS (
+      SELECT sku, MAX(asin) AS asin, SUM(sessions) AS sessions, SUM(page_views) AS page_views, SUM(units) AS units, SUM(sales) AS sales,
+        COALESCE(SUM(buy_box_pct * sessions) / NULLIF(SUM(sessions), 0), 0) AS buy_box_pct
+      FROM amz_traffic_day WHERE date BETWEEN ?1 AND ?2 GROUP BY sku)
+    SELECT p.sku, p.name, t.asin, COALESCE(t.sessions,0) AS sessions, COALESCE(t.page_views,0) AS page_views,
       COALESCE(t.units,0) AS units, COALESCE(t.sales,0) AS sales, COALESCE(t.buy_box_pct,0) AS buy_box_pct
-    FROM products p LEFT JOIN amz_traffic_day t ON t.sku = UPPER(p.sku) AND t.date = ?1 WHERE p.active = 1
+    FROM products p LEFT JOIN t ON t.sku = UPPER(p.sku) WHERE p.active = 1
     UNION
     SELECT t.sku, NULL, t.asin, t.sessions, t.page_views, t.units, t.sales, t.buy_box_pct
-    FROM amz_traffic_day t WHERE t.date = ?1 AND t.sku NOT IN (SELECT UPPER(sku) FROM products)
-    ORDER BY sessions DESC, sku`).bind(date).all();
-  return json({ ok: true, date, rows: results });
+    FROM t WHERE t.sku NOT IN (SELECT UPPER(sku) FROM products)
+    ORDER BY sessions DESC, sku`).bind(from, to).all();
+  return json({ ok: true, from, to, rows: results });
 }
 
 // Today's orders per hour from the Sales API (real orders, no traffic estimate)
