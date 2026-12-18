@@ -1431,7 +1431,15 @@ function salesOrders() {
 }
 function estProfit(o, v) {
   if ((o.meta && o.meta.status === 'Canceled') || !o.revenue) return 0;
-  if (o.channel === 'Amazon') return prCalc(o.revenue, { ...v, prCost: o.cost }).profit;
+  if (o.channel === 'Amazon') {
+    // Imported ItemPrice can already exclude GST. Reconcile against OrderTotal
+    // before skipping tax. Keep gross totals and manual sales on normal pricing.
+    const gross = Number(o.meta?.total);
+    const tolerance = 0.01 * Math.max(1, o.units || 0);
+    const netImport = o.amazonId && !o.noStock && o.units > 0 && gross > o.revenue &&
+      Math.abs(gross / (1 + v.prGst / 100) - o.revenue) <= tolerance + 1e-8;
+    return prCalc(o.revenue, { ...v, prCost: o.cost, prGst: netImport ? 0 : v.prGst }).profit;
+  }
   return o.revenue - o.cost - (v.prPack || 0);
 }
 const inPeriod = (d, from, to) => d && d >= from && (!to || d <= to);
