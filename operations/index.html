@@ -466,6 +466,13 @@ img,canvas,video,svg{max-width:100%}
 #ledger .v{font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere}
 #ledger .toolbar{flex-wrap:wrap}
 #ledger .toolbar>*{min-width:0;max-width:100%}
+#ldModels{margin:18px 0}
+#ldModels .bill-line{display:grid;grid-template-columns:2fr 1fr 1.3fr auto auto;gap:10px;align-items:end;margin:12px 0}
+#ldViewer{padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);max-width:96vw;max-height:94vh}
+#ldViewer img{max-width:100%;display:block;margin-top:10px}
+#ldViewer form{position:sticky;top:0;text-align:right}
+#ldViewer::backdrop{background:#0009}
+@media(max-width:760px){#ldModels .bill-line{grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);padding-bottom:12px}#ldModels .bill-line label:first-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -1294,8 +1301,9 @@ const NAV = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['
 const BOTTOM = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['products', 'ti-diamond', 'Products'], ['sales', 'ti-receipt', 'Sales']];
 const VIEWS = ['home', 'orders', 'products', 'product', 'stock', 'sales', 'purchases', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
 
+const canViewLedger = () => isAdmin() || me?.ledgerViewer === true;
 function renderNav() {
-  $('sideNav').innerHTML = NAV.filter(n => !n[3] || isAdmin()).map(([k, ic, l]) =>
+  $('sideNav').innerHTML = NAV.filter(n => n[0]==='purchases' ? canViewLedger() : !n[3] || isAdmin()).map(([k, ic, l]) =>
     `<button class="nav-btn" data-nav="${k}" title="${l}"><i class="ti ${ic}" aria-hidden="true"></i><span>${l}</span><b class="cnt hidden" data-cnt="${k}"></b></button>`).join('');
   $('bottomNav').innerHTML = BOTTOM.map(([k, ic, l]) =>
     `<button data-nav="${k}"><i class="ti ${ic}" aria-hidden="true"></i>${l}<b class="cnt hidden" data-cnt="${k}"></b></button>`).join('') +
@@ -1321,7 +1329,7 @@ let curView = 'home';
 function route() {
   if (!me) return;
   const [tab, a, b] = (location.hash.slice(1) || 'home').split('/').map(decodeURIComponent);
-  const t = VIEWS.includes(tab) && (!['channels','purchases'].includes(tab) || isAdmin()) ? tab : 'home';
+  const t = VIEWS.includes(tab) && (tab !== 'channels' || isAdmin()) && (tab !== 'purchases' || canViewLedger()) ? tab : 'home';
   curView = t;
   document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('hidden', v.dataset.view !== t));
   const navKey = t === 'product' ? 'products' : t;
@@ -1343,6 +1351,12 @@ function route() {
 }
 
 async function showApp() {
+  if (!isAdmin()) {
+    const account = me;
+    const access = await api('ledgerAccess').catch(()=>null);
+    if (!account || me !== account) return;
+    account.ledgerViewer = access?.allowed === true;
+  }
   $('loginView').classList.add('hidden');
   $('appView').classList.remove('hidden');
   $('whoAmI').textContent = cap(me.username) + (isAdmin() ? ' · Admin' : '');

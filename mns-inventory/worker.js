@@ -1848,6 +1848,12 @@ export default {
       // Logged in
       const user = await currentUser(db, request);
       if (!user) return fail('Please log in again', 401);
+      if (action === 'ledgerAccess' || action === 'ledgerList' || action === 'ledgerPhoto') {
+        const allowed = user.role === 'admin' || (await kvGet(db,'ledgerReaderId')) === String(user.id);
+        if (action === 'ledgerAccess') return json({ok:true,allowed});
+        if (!allowed) return fail('Ledger access denied',403);
+        return await partnerLedger(db,action,body,user,request.method);
+      }
       body._user = user.username;
       // any change (photos, cut-outs, prices, stock) clears the website's saved product list so it shows within seconds
       if (request.method === 'POST' && typeof caches !== 'undefined') {
@@ -1893,8 +1899,16 @@ export default {
       // Admin only
       if (user.role !== 'admin') return fail('Admin only', 403);
       switch (action) {
-        case 'ledgerPhoto':
-        case 'ledgerList':
+        case 'ledgerReaderSet': {
+          if (request.method !== 'POST' || !Number.isSafeInteger(body.id)) return fail('Invalid reader');
+          if (body.id !== 0) {
+            const reader = await db.prepare("SELECT username FROM users WHERE id=? AND role='staff'").bind(body.id).first();
+            const names = JSON.parse(await kvGet(db,'ledgerPartners') || '[]');
+            if (!reader || !names.some(n=>n.toLowerCase()===reader.username.toLowerCase())) return fail('Partner account required');
+          }
+          await kvSet(db,'ledgerReaderId',String(body.id));
+          return json({ok:true,readerId:Number(await kvGet(db,'ledgerReaderId'))});
+        }
         case 'ledgerSetup':
         case 'ledgerSave':
         case 'ledgerVoid': return await partnerLedger(db, action, body, user, request.method);

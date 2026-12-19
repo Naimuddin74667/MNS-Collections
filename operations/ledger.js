@@ -19,7 +19,7 @@ function ledgerTotals(rows) {
 let ledgerRequest = 0;
 async function loadLedger() {
   const root = $('ledger'), request = ++ledgerRequest, session = token;
-  const current = () => session === token && isAdmin() && request === ledgerRequest;
+  const current = () => session === token && canViewLedger() && request === ledgerRequest;
   root.textContent = 'Loading purchases and expenses…';
   let data;
   try { data = await api('ledgerList'); }
@@ -40,6 +40,7 @@ async function loadLedger() {
     });
   }
   if (!names) {
+    if (!isAdmin()) { root.textContent='Ledger not set up yet.'; return; }
     root.innerHTML = heading + `</div><form class="panel" id="partnerSetup">
       <h2>Set up your 50:50 partnership</h2>
       <p>These names will identify every payment in this ledger.</p>
@@ -82,22 +83,34 @@ async function loadLedger() {
         <datalist id="ldOptions">${['Inventory','Packaging','Shipping','Advertising','Travel','Equipment','Rent','Other'].map(x=>`<option>${x}</option>`).join('')}</datalist>
       </div><br>
       <label>Description or bill reference<input id="ldDetail" required maxlength="300" placeholder="Supplier, items, invoice number or purpose"></label>
+      <section id="ldModels">
+        <div class="page-h"><b>Model prices (optional)</b><span class="grow"></span><button type="button" class="btn sm" id="ldAddLine">+ Add model</button></div>
+        <datalist id="ldProducts">${products.map(p=>`<option value="${esc(p.sku)}">${esc(p.name)}</option>`).join('')}</datalist>
+        <div id="ldLines"></div>
+        <div class="toolbar hidden" id="ldSubtotal"><b id="ldSum"></b><button type="button" class="btn sm" id="ldUse">Use subtotal</button><span id="ldDiff"></span></div>
+      </section>
+      <label>Bill photos (optional, up to 5)<input type="file" multiple accept="image/*" id="ldFiles"></label>
+      <div id="ldPics" class="toolbar"></div>
       <p class="hint" id="ldHint"></p>
       <button class="btn primary">Save entry</button> <button type="button" class="btn" id="ldCancel">Cancel</button>
     </form>
     <div class="toolbar">
-      <input class="grow" id="ldFind" placeholder="Search description or category…" aria-label="Search ledger">
+      <input class="grow" id="ldFind" placeholder="Search model, description or category…" aria-label="Search ledger">
       <input type="month" id="ldMonth" aria-label="Month">
       <select id="ldType" aria-label="Entry type"><option value="">All types</option>${types}</select>
       <select id="ldPartner" aria-label="Paid by"><option value="">Both partners</option>${partners}</select>
       <select id="ldStatus" aria-label="Entry status"><option value="0">Active</option><option value="1">Voided</option></select>
       <button class="btn" id="ldClear">Reset</button><button class="btn" id="ldExport">Export CSV</button>
     </div>
-    <div class="panel" id="ldHistory"></div>`;
+    <div class="panel" id="ldHistory"></div>
+    <dialog id="ldViewer" aria-label="Bill photo"><form method="dialog"><button class="btn">Close</button></form><img alt="Bill photo"></dialog>`;
   const form = $('ledgerForm');
   let editing, filtered;
+  const bills = ledgerBills(form, money, current);
   function hint() {
     const transfer = $('ldKind').value === 'Repayment';
+    $('ldModels').classList.toggle('hidden',transfer);
+    $('ldLines').querySelectorAll('input').forEach(i=>i.disabled=transfer);
     $('ldCategoryLabel').classList.toggle('hidden',transfer);
     $('ldCategory').disabled = transfer;
     $('ldWho').textContent = transfer ? 'Sent by' : 'Paid by';
@@ -114,6 +127,7 @@ async function loadLedger() {
     $('ldAmount').value = row ? row.paise/100 : repay ? Math.abs(t.due)/100 : '';
     $('ldCategory').value = row?.category || (repay?'':'Inventory');
     $('ldDetail').value = row?.detail || (repay?'Partner repayment':'');
+    bills.reset(row);
     hint();
     form.classList.remove('hidden');
     form.scrollIntoView({block:'nearest'});
@@ -131,8 +145,9 @@ async function loadLedger() {
   $('ldCancel').onclick = () => form.classList.add('hidden');
   form.onsubmit = e => {
     e.preventDefault();
+    if (bills.loading()) return toast('Wait for the photos to finish processing',true);
     const kind = $('ldKind').value;
-    save(e.submitter,'ledgerSave',{id:editing.id,version:editing.version,kind,day:$('ldDay').value,
+    save(e.submitter,'ledgerSave',{...bills.values(),id:editing.id,version:editing.version,kind,day:$('ldDay').value,
       payer:Number($('ldPayer').value),paise:Math.round(Number($('ldAmount').value)*100),
       category:kind==='Repayment'?'Partner transfer':$('ldCategory').value,detail:$('ldDetail').value});
   };
@@ -141,18 +156,21 @@ async function loadLedger() {
     filtered = rows.filter(r=>String(r.voided)===$('ldStatus').value && r.day.startsWith($('ldMonth').value) &&
       (!$('ldType').value || r.kind===$('ldType').value) &&
       (!$('ldPartner').value || String(r.payer)===$('ldPartner').value) &&
-      (r.category+' '+r.detail).toLowerCase().includes(term));
+      (r.category+' '+r.detail+' '+(r.lines||[]).map(l=>l.model).join(' ')).toLowerCase().includes(term));
     const subtotal = ledgerTotals(filtered);
     $('ldExport').disabled = !filtered.length;
     $('ldHistory').innerHTML = !filtered.length ? `<p>${rows.length?'No matching entries.':'No entries yet. Add your first purchase or expense to see the split.'}</p>` :
       `<p>${filtered.length} entries ${$('ldStatus').value==='0'?'· Spending shown '+money(subtotal.total):'· Excluded from balances'}</p>
        <table><thead><tr><th>Date</th><th>Type</th><th>Details</th><th>Paid by</th><th class="num">Amount</th><th>Actions</th></tr></thead><tbody>
-       ${filtered.map((r,i)=>`<tr><td>${esc(r.day)}</td><td>${esc(r.kind)}</td><td class="ledger-note"><b>${esc(r.category)}</b><br>${esc(r.detail)}</td>
+       ${filtered.map((r,i)=>`<tr><td>${esc(r.day)}</td><td>${esc(r.kind)}</td><td class="ledger-note"><b>${esc(r.category)}</b><br>${esc(r.detail)}
+       ${(r.lines||[]).map(l=>`<div>${esc(l.model)} · ${l.qty} × ${money(l.unit)} = ${money(l.qty*l.unit)}</div>`).join('')}
+       ${(r.photos||[]).map((slot,n)=>`<button class="btn sm" data-bill="${i}" data-slot="${slot}">Bill ${n+1}</button>`).join('')}</td>
        <td>${esc(names[r.payer])}${r.kind==='Repayment'?' → '+esc(names[1-r.payer]):''}</td><td class="num">${money(r.paise)}</td>
-       <td>${r.voided?'Voided':`<button class="btn sm" data-edit="${i}">Edit</button> <button class="btn sm" data-void="${i}">Void</button>`}</td></tr>`).join('')}</tbody></table>`;
+       <td>${r.voided?'Voided':!isAdmin()?'—':`<button class="btn sm" data-edit="${i}">Edit</button> <button class="btn sm" data-void="${i}">Void</button>`}</td></tr>`).join('')}</tbody></table>`;
   }
   $('ldHistory').onclick = e => {
     const {edit,void:index} = e.target.dataset;
+    if (e.target.dataset.bill !== undefined) bills.view(e.target,filtered[e.target.dataset.bill].id,Number(e.target.dataset.slot));
     if (edit !== undefined) openEntry(filtered[edit]);
     if (index !== undefined) {
       const {id,version,paise,detail} = filtered[index];
@@ -168,9 +186,138 @@ async function loadLedger() {
   };
   $('ldExport').onclick = () => {
     const safe = v => /^[\s]*[=+@-]/.test(v) ? "'"+v : v;
-    downloadCsv('shop-ledger.csv',[['Date','Type','Category','Details','Paid by','Recipient','INR','Status'],
+    downloadCsv('shop-ledger.csv',[['Date','Type','Category','Details','Paid by','Recipient','INR','Status','Models (qty x unit INR)','Bill photos'],
       ...filtered.map(r=>[r.day,r.kind,safe(r.category),safe(r.detail),safe(names[r.payer]),
-        r.kind==='Repayment'?safe(names[1-r.payer]):'',(r.paise/100).toFixed(2),r.voided?'Void':'Active'])]);
+        r.kind==='Repayment'?safe(names[1-r.payer]):'',(r.paise/100).toFixed(2),r.voided?'Void':'Active',
+        safe((r.lines||[]).map(l=>l.model+' '+l.qty+' x '+(l.unit/100).toFixed(2)).join(' | ')),(r.photos||[]).length])]);
   };
+  if (!isAdmin()) {
+    $('ledgerAdd').replaceWith(document.createTextNode('View only'));
+    $('ledgerRepay')?.remove();
+    $('ldExport').classList.add('hidden');
+    form.remove();
+  }
   history();
+}
+
+async function ledgerJpeg(file) {
+  const bitmap = await createImageBitmap(file).catch(()=>null);
+  if (!bitmap) throw new Error('Cannot read this photo. Try a JPEG or PNG.');
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
+    canvas.width = Math.max(1,Math.round(bitmap.width*scale));
+    canvas.height = Math.max(1,Math.round(bitmap.height*scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle='white';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    for (const q of [.92,.82,.72,.6,.48]) {
+      const jpeg = canvas.toDataURL('image/jpeg',q).split(',')[1];
+      if (jpeg && jpeg.length<=1700000) return jpeg;
+    }
+    throw new Error('Photo too large. Try a closer crop.');
+  } finally { bitmap.close(); }
+}
+
+function ledgerBills(form,money,current) {
+  const list=$('ldLines'), amount=$('ldAmount'), pics=$('ldPics'), input=$('ldFiles');
+  const viewer=$('ldViewer'), img=viewer.querySelector('img');
+  let manual, subtotal, draft;
+  function readLines() {
+    return Array.from(list.children,row=>{
+      const [model,qty,unit]=row.querySelectorAll('input');
+      return {model:model.value.trim(),qty:Number(qty.value),unit:Math.round(Number(unit.value)*100)};
+    });
+  }
+  function calculate() {
+    subtotal=0;
+    readLines().forEach(({qty,unit},i)=>{
+      const value=qty*unit;
+      list.children[i].querySelector('output').textContent=money(value);
+      subtotal+=value;
+    });
+    $('ldSubtotal').classList.toggle('hidden',!list.children.length);
+    $('ldSum').textContent='Models subtotal '+money(subtotal);
+    if (!manual) amount.value=subtotal ? (subtotal/100).toFixed(2) : '';
+    const delta=Math.round(Number(amount.value)*100)-subtotal;
+    $('ldDiff').textContent=delta ? 'Bill adjustment '+money(delta) : '';
+  }
+  function add(l={model:'',qty:1}) {
+    if (list.children.length>=100) return toast('Maximum 100 models per bill',true);
+    const row=document.createElement('div');
+    row.className='bill-line';
+    row.innerHTML=`<label>Model or SKU<input required list="ldProducts" maxlength="120" placeholder="Type or select"></label>
+      <label>Qty<input required type="number" min="1" max="1000000" step="1"></label>
+      <label>Price per piece (₹)<input required type="number" min="0" max="100000000" step="0.01"></label>
+      <output></output><button class="btn sm" type="button">Remove</button>`;
+    const [model,qty,unit]=row.querySelectorAll('input');
+    model.value=l.model; qty.value=l.qty; unit.value=l.unit==null?'':l.unit/100;
+    row.querySelector('button').onclick=()=>{row.remove();calculate()};
+    list.append(row);
+    return model;
+  }
+  $('ldAddLine').onclick=()=>{const model=add();calculate();model?.focus()};
+  list.oninput=calculate;
+  amount.oninput=()=>{manual=true;calculate()};
+  $('ldUse').onclick=()=>{manual=false;calculate()};
+  viewer.onclose=()=>img.removeAttribute('src');
+  function view(btn,id,slot,jpeg) {
+    busy(btn,'Opening…',async()=>{
+      const data=jpeg || (await api('ledgerPhoto',{id,slot})).jpeg;
+      if (!current() || !viewer.isConnected) return;
+      img.src='data:image/jpeg;base64,'+data;
+      viewer.showModal();
+    });
+  }
+  function render() {
+    pics.replaceChildren();
+    for (const [slot,jpeg] of draft.photos) {
+      const wrap=document.createElement('div');
+      wrap.innerHTML=`<button class="btn sm" type="button">View bill ${slot}</button> <button class="btn sm" type="button">Remove</button>`;
+      wrap.firstChild.onclick=()=>view(wrap.firstChild,draft.id,slot,jpeg);
+      wrap.lastChild.onclick=()=>{
+        if (!jpeg && !confirm('Remove this saved photo when you save the entry?')) return;
+        draft.photos.delete(slot);
+        render();
+      };
+      pics.append(wrap);
+    }
+    input.disabled=draft.loading || draft.photos.size>=5;
+    form.querySelector('.primary').disabled=draft.loading;
+  }
+  input.onchange=async()=>{
+    const files=Array.from(input.files), d=draft;
+    input.value='';
+    if (files.length+d.photos.size>5) return toast('Up to five photos per entry',true);
+    d.loading=true;
+    render();
+    try {
+      for (const file of files) {
+        const jpeg=await ledgerJpeg(file);
+        if (draft!==d || !current()) return;
+        let slot=1;
+        while (d.photos.has(slot)) slot++;
+        d.photos.set(slot,jpeg);
+      }
+    } catch(e) { toast(e.message,true); }
+    finally { d.loading=false; if (draft===d) render(); }
+  };
+  return {
+    view,loading:()=>draft.loading,
+    reset(row) {
+      draft={id:row?.id,original:row?.photos||[],photos:new Map((row?.photos||[]).map(n=>[n,null]))};
+      manual=!!amount.value;
+      list.replaceChildren();
+      (row?.lines||[]).forEach(add);
+      calculate();
+      render();
+    },
+    values() {
+      const photoChanges=[];
+      for (const slot of draft.original) if (!draft.photos.has(slot)) photoChanges.push({slot,jpeg:null});
+      for (const [slot,jpeg] of draft.photos) if (jpeg) photoChanges.push({slot,jpeg});
+      return {lines:$('ldKind').value==='Repayment'?[]:readLines(),photoChanges};
+    }
+  };
 }
