@@ -74,6 +74,14 @@ async function loadLedger() {
     </div>
     <form class="panel hidden" id="ledgerForm">
       <h2 id="ledgerTitle"></h2>
+      <label>Bill photos (optional, up to 5)<input type="file" multiple accept="image/*" id="ldFiles"></label>
+      <div id="ldPics" class="toolbar"></div>
+      <div id="ldScanPanel">
+        <p class="hint">Upload all pages of one bill together. Cloudflare AI reads new purchases for review. Nothing is saved until you select Save entry.</p>
+        <button type="button" class="btn sm hidden" id="ldScan">Read bill again</button>
+        <button type="button" class="btn sm hidden" id="ldSkip">Skip autofill</button>
+        <p id="ldScanStatus" role="status"></p>
+      </div>
       <div class="ledger-grid">
         <label>Date<input id="ldDay" type="date" required></label>
         <label>Type<select id="ldKind">${types}</select></label>
@@ -89,8 +97,6 @@ async function loadLedger() {
         <div id="ldLines"></div>
         <div class="toolbar hidden" id="ldSubtotal"><b id="ldSum"></b><button type="button" class="btn sm" id="ldUse">Use subtotal</button><span id="ldDiff"></span></div>
       </section>
-      <label>Bill photos (optional, up to 5)<input type="file" multiple accept="image/*" id="ldFiles"></label>
-      <div id="ldPics" class="toolbar"></div>
       <p class="hint" id="ldHint"></p>
       <button class="btn primary">Save entry</button> <button type="button" class="btn" id="ldCancel">Cancel</button>
     </form>
@@ -109,6 +115,7 @@ async function loadLedger() {
   const bills = ledgerBills(form, money, current);
   function hint() {
     const transfer = $('ldKind').value === 'Repayment';
+    $('ldScanPanel').classList.toggle('hidden',$('ldKind').value!=='Purchase');
     $('ldModels').classList.toggle('hidden',transfer);
     $('ldLines').querySelectorAll('input').forEach(i=>i.disabled=transfer);
     $('ldCategoryLabel').classList.toggle('hidden',transfer);
@@ -223,6 +230,7 @@ async function ledgerJpeg(file) {
 function ledgerBills(form,money,current) {
   const list=$('ldLines'), amount=$('ldAmount'), pics=$('ldPics'), input=$('ldFiles');
   const viewer=$('ldViewer'), img=viewer.querySelector('img');
+  const status=$('ldScanStatus'),scanBtn=$('ldScan');
   let manual, subtotal, draft;
   function readLines() {
     return Array.from(list.children,row=>{
@@ -271,14 +279,19 @@ function ledgerBills(form,money,current) {
     });
   }
   function render() {
+    scanBtn.classList.toggle('hidden',!draft.photos.size || !!draft.loading);
+    $('ldSkip').classList.toggle('hidden',!draft.scanning || !draft.loading);
+    scanBtn.disabled=draft.loading;
     pics.replaceChildren();
     for (const [slot,jpeg] of draft.photos) {
       const wrap=document.createElement('div');
       wrap.innerHTML=`<button class="btn sm" type="button">View bill ${slot}</button> <button class="btn sm" type="button">Remove</button>`;
       wrap.firstChild.onclick=()=>view(wrap.firstChild,draft.id,slot,jpeg);
+      wrap.lastChild.disabled=draft.loading;
       wrap.lastChild.onclick=()=>{
         if (!jpeg && !confirm('Remove this saved photo when you save the entry?')) return;
         draft.photos.delete(slot);
+        status.textContent='Photo removed. Check the draft values before saving.';
         render();
       };
       pics.append(wrap);
@@ -286,8 +299,60 @@ function ledgerBills(form,money,current) {
     input.disabled=draft.loading || draft.photos.size>=5;
     form.querySelector('.primary').disabled=draft.loading;
   }
+  function snapshot() {
+    return JSON.stringify([$('ldKind').value,$('ldDay').value,$('ldDetail').value,amount.value,readLines()]);
+  }
+  async function scan(d) {
+    d.scanning=true;
+    render();
+    const before=snapshot();
+    status.textContent='Reading your bill… You can still select who paid.';
+    const photos=[];
+    for (const [slot,jpeg] of d.photos) {
+      photos.push(jpeg || (await api('ledgerPhoto',{id:d.id,slot})).jpeg);
+    }
+    if (draft!==d || !current()) return;
+    const result=await api('ledgerScan',{photos});
+    if (draft!==d || !current()) return;
+    if (before!==snapshot()) {
+      status.textContent='You changed the draft during the scan. Your changes were kept. Use Read bill again to retry.';
+      return;
+    }
+    if (result.detail) $('ldDetail').value=result.detail;
+    if (result.day) $('ldDay').value=result.day;
+    else if (!d.id && $('ldDay').value===todayStr()) $('ldDay').value='';
+    if (result.lines.length) {
+      list.replaceChildren();
+      result.lines.forEach(add);
+    }
+    if (result.total) amount.value=(result.total/100).toFixed(2);
+    manual=!!amount.value;
+    calculate();
+    const mismatch=result.total && result.lines.length && result.total!==subtotal;
+    status.textContent=['Review the scanned details before saving.',result.warning,
+      mismatch?'The bill total differs from the model subtotal. Check discounts, taxes and delivery.':''].filter(Boolean).join(' ');
+    d.last=snapshot();
+  }
+  function scanError(e) {
+    status.textContent=e.message+' Your photos are still attached. Retry or fill in the details manually.';
+  }
+  $('ldSkip').onclick=()=>{
+    draft={...draft,loading:false,scanning:false};
+    status.textContent='Autofill skipped. Enter the details manually.';
+    render();
+  };
+  scanBtn.onclick=async()=>{
+    const d=draft;
+    if (!confirm('Read all attached pages and replace the detected date, description, amount and model rows?')) return;
+    d.loading=true;
+    render();
+    try { await scan(d); }
+    catch(e) { if(draft===d) scanError(e); }
+    finally { d.loading=false; d.scanning=false; if (draft===d) render(); }
+  };
   input.onchange=async()=>{
     const files=Array.from(input.files), d=draft;
+    if (!files.length) return;
     input.value='';
     if (files.length+d.photos.size>5) return toast('Up to five photos per entry',true);
     d.loading=true;
@@ -300,12 +365,18 @@ function ledgerBills(form,money,current) {
         while (d.photos.has(slot)) slot++;
         d.photos.set(slot,jpeg);
       }
-    } catch(e) { toast(e.message,true); }
-    finally { d.loading=false; if (draft===d) render(); }
+      if ($('ldKind').value==='Purchase') {
+        if (!d.id && ((!amount.value && !$('ldDetail').value && !list.children.length && $('ldDay').value===todayStr()) ||
+            d.last===snapshot())) await scan(d);
+        else status.textContent='Kept your existing details. Select Read bill again to replace them from the photos.';
+      }
+    } catch(e) { if (draft===d) scanError(e); }
+    finally { d.loading=false; d.scanning=false; if (draft===d) render(); }
   };
   return {
     view,loading:()=>draft.loading,
     reset(row) {
+      status.textContent='';
       draft={id:row?.id,original:row?.photos||[],photos:new Map((row?.photos||[]).map(n=>[n,null]))};
       manual=!!amount.value;
       list.replaceChildren();
