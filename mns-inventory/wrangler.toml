@@ -8,6 +8,9 @@ workers_dev = true
 # Keep variables set in the Cloudflare dashboard (e.g. SP_SELLER_ID) when GitHub Actions deploys
 keep_vars = true
 
+[ai]
+binding = "AI"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "mns_inventory"
