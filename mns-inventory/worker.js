@@ -1727,8 +1727,28 @@ async function partnerLedger(db, action, body, user, method) {
     author TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP,
     version INTEGER DEFAULT 1, changed_by TEXT, changed_at TEXT, voided INTEGER DEFAULT 0
   )`).run();
+  // Slot zero stores the optional item breakdown. JPEGs never use the public product image route.
+  await db.prepare(`CREATE TABLE IF NOT EXISTS ledger_bills (
+    entry TEXT NOT NULL, slot INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(entry,slot)
+  )`).run();
+  if (action === 'ledgerPhoto') {
+    if (!Number.isInteger(body.slot) || body.slot < 1 || body.slot > 5) return fail('Invalid photo');
+    const photo = await db.prepare('SELECT payload FROM ledger_bills WHERE entry=? AND slot=?')
+      .bind(body.id,body.slot).first();
+    if (!photo) return fail('Photo no longer available',404);
+    const response = json({ok:true,jpeg:photo.payload});
+    response.headers.set('Cache-Control','private, no-store');
+    return response;
+  }
   if (action === 'ledgerList') {
-    const {results} = await db.prepare('SELECT * FROM partner_ledger ORDER BY day DESC, rowid DESC').all();
+    const {results} = await db.prepare(`SELECT l.*,
+      (SELECT payload FROM ledger_bills WHERE entry=l.id AND slot=0) AS lines,
+      (SELECT group_concat(slot) FROM ledger_bills WHERE entry=l.id AND slot>0) AS photos
+      FROM partner_ledger l ORDER BY day DESC, l.rowid DESC`).all();
+    for (const row of results) {
+      row.lines = JSON.parse(row.lines || '[]');
+      row.photos = row.photos ? row.photos.split(',').map(Number).sort() : [];
+    }
     return json({ok:true,names,rows:results});
   }
   const {id,day,kind,payer,paise,version} = body;
@@ -1745,15 +1765,47 @@ async function partnerLedger(db, action, body, user, method) {
     if (!['Purchase','Expense','Repayment'].includes(kind) || ![0,1].includes(payer) ||
         !Number.isSafeInteger(paise) || paise < 1 || paise > 10000000000 ||
         !category || category.length > 60 || !detail || detail.length > 300) return fail('Check entry details and amount');
-    if (version === 0) {
-      result = await db.prepare(`INSERT OR IGNORE INTO partner_ledger
-        (day,kind,payer,paise,category,detail,author,id) VALUES (?,?,?,?,?,?,?,?)`)
-        .bind(day,kind,payer,paise,category,detail,user.username,id).run();
-    } else {
-      result = await db.prepare(`UPDATE partner_ledger SET day=?,kind=?,payer=?,paise=?,category=?,detail=?,
-        changed_by=?, changed_at=CURRENT_TIMESTAMP, version=version+1 WHERE id=? AND version=? AND voided=0`)
-        .bind(day,kind,payer,paise,category,detail,user.username,id,version).run();
+    // D1 runs this batch atomically. Check the old version before every attachment
+    // change, then increment it last so stale forms cannot replace a newer bill.
+    const guard = version === 0 ? 'NOT EXISTS(SELECT 1 FROM partner_ledger WHERE id=?)'
+      : 'EXISTS(SELECT 1 FROM partner_ledger WHERE id=? AND version=? AND voided=0)';
+    const args = version === 0 ? [id] : [id,version];
+    const batch = [];
+    const put = (slot,value) => batch.push(db.prepare(
+      'INSERT OR REPLACE INTO ledger_bills(entry,slot,payload) SELECT ?,?,? WHERE '+guard
+    ).bind(id,slot,value,...args));
+    if (body.lines !== undefined) {
+      if (!Array.isArray(body.lines) || body.lines.length>100 ||
+          body.lines.some(l=>!l || typeof l.model!=='string' || !l.model.trim() || l.model.length>120 ||
+            !Number.isSafeInteger(l.qty) || l.qty<1 || l.qty>1000000 ||
+            !Number.isSafeInteger(l.unit) || l.unit<0 || l.unit*l.qty>10000000000))
+        return fail('Check model names, quantities and unit prices');
+      put(0,JSON.stringify(body.lines.map(({model,qty,unit})=>({model:model.trim(),qty,unit}))));
     }
+    const photos = body.photoChanges ?? [];
+    if (!Array.isArray(photos) || photos.length>5) return fail('Up to five photos per entry');
+    for (const photo of photos) {
+      if (!photo || !Number.isInteger(photo.slot) || photo.slot<1 || photo.slot>5) return fail('Invalid photo slot');
+      if (photo.jpeg === null) {
+        batch.push(db.prepare('DELETE FROM ledger_bills WHERE entry=? AND slot=? AND '+guard).bind(id,photo.slot,...args));
+      } else {
+        if (typeof photo.jpeg!=='string' || photo.jpeg.length>1700000 || !photo.jpeg.startsWith('/9j/'))
+          return fail('Use a smaller JPEG image');
+        try { if (!atob(photo.jpeg).endsWith('\xff\xd9')) return fail('Incomplete image'); }
+        catch { return fail('Invalid JPEG'); }
+        put(photo.slot,photo.jpeg);
+      }
+    }
+    if (version === 0) {
+      batch.push(db.prepare(`INSERT OR IGNORE INTO partner_ledger
+        (day,kind,payer,paise,category,detail,author,id) VALUES (?,?,?,?,?,?,?,?)`)
+        .bind(day,kind,payer,paise,category,detail,user.username,id));
+    } else {
+      batch.push(db.prepare(`UPDATE partner_ledger SET day=?,kind=?,payer=?,paise=?,category=?,detail=?,
+        changed_by=?, changed_at=CURRENT_TIMESTAMP, version=version+1 WHERE id=? AND version=? AND voided=0`)
+        .bind(day,kind,payer,paise,category,detail,user.username,id,version));
+    }
+    result = (await db.batch(batch)).at(-1);
   }
   return result.meta.changes ? json({ok:true}) : fail('Already saved or changed. Refresh before continuing.', 409);
 }
@@ -1841,6 +1893,7 @@ export default {
       // Admin only
       if (user.role !== 'admin') return fail('Admin only', 403);
       switch (action) {
+        case 'ledgerPhoto':
         case 'ledgerList':
         case 'ledgerSetup':
         case 'ledgerSave':
