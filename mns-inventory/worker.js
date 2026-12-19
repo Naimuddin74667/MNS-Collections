@@ -1706,6 +1706,58 @@ async function shopCatalog(db, url, request, ctx) {
 }
 
 // ---------- router ----------
+// Private two-partner ledger. All amounts are integer paise, separate from stock.
+async function partnerLedger(db, action, body, user, method) {
+  if (action !== 'ledgerList' && method !== 'POST') return fail('POST required', 405);
+  const key = 'ledgerPartners';
+  if (action === 'ledgerSetup') {
+    const names = body.names;
+    if (!Array.isArray(names) || names.length !== 2 ||
+        names.some(n => typeof n !== 'string' || !n.trim() || n.length > 50) ||
+        names[0].trim().toLowerCase() === names[1].trim().toLowerCase()) return fail('Enter two distinct names');
+    const result = await db.prepare('INSERT OR IGNORE INTO kv (k,v) VALUES (?,?)')
+      .bind(key, JSON.stringify(names.map(n => n.trim()))).run();
+    return result.meta.changes ? json({ok:true}) : fail('Partners already set. Refresh the ledger.', 409);
+  }
+  const names = JSON.parse(await kvGet(db, key) || 'null');
+  if (!names) return action === 'ledgerList' ? json({ok:true,names,rows:[]}) : fail('Set up partners first');
+  await db.prepare(`CREATE TABLE IF NOT EXISTS partner_ledger (
+    id TEXT PRIMARY KEY, day TEXT NOT NULL, kind TEXT NOT NULL, payer INTEGER NOT NULL,
+    paise INTEGER NOT NULL, category TEXT NOT NULL, detail TEXT NOT NULL,
+    author TEXT NOT NULL, created TEXT DEFAULT CURRENT_TIMESTAMP,
+    version INTEGER DEFAULT 1, changed_by TEXT, changed_at TEXT, voided INTEGER DEFAULT 0
+  )`).run();
+  if (action === 'ledgerList') {
+    const {results} = await db.prepare('SELECT * FROM partner_ledger ORDER BY day DESC, rowid DESC').all();
+    return json({ok:true,names,rows:results});
+  }
+  const {id,day,kind,payer,paise,version} = body;
+  if (!/^[a-f0-9-]{36}$/i.test(id) || !Number.isSafeInteger(version) || version < 0) return fail('Invalid entry');
+  let result;
+  if (action === 'ledgerVoid') {
+    result = await db.prepare(`UPDATE partner_ledger SET voided=1, version=version+1,
+      changed_by=?, changed_at=CURRENT_TIMESTAMP WHERE id=? AND version=? AND voided=0`)
+      .bind(user.username,id,version).run();
+  } else {
+    const category = String(body.category || '').trim(), detail = String(body.detail || '').trim();
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0,10) !== day) return fail('Invalid date');
+    if (!['Purchase','Expense','Repayment'].includes(kind) || ![0,1].includes(payer) ||
+        !Number.isSafeInteger(paise) || paise < 1 || paise > 10000000000 ||
+        !category || category.length > 60 || !detail || detail.length > 300) return fail('Check entry details and amount');
+    if (version === 0) {
+      result = await db.prepare(`INSERT OR IGNORE INTO partner_ledger
+        (day,kind,payer,paise,category,detail,author,id) VALUES (?,?,?,?,?,?,?,?)`)
+        .bind(day,kind,payer,paise,category,detail,user.username,id).run();
+    } else {
+      result = await db.prepare(`UPDATE partner_ledger SET day=?,kind=?,payer=?,paise=?,category=?,detail=?,
+        changed_by=?, changed_at=CURRENT_TIMESTAMP, version=version+1 WHERE id=? AND version=? AND voided=0`)
+        .bind(day,kind,payer,paise,category,detail,user.username,id,version).run();
+    }
+  }
+  return result.meta.changes ? json({ok:true}) : fail('Already saved or changed. Refresh before continuing.', 409);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     await ensureTables(env.DB);
@@ -1789,6 +1841,10 @@ export default {
       // Admin only
       if (user.role !== 'admin') return fail('Admin only', 403);
       switch (action) {
+        case 'ledgerList':
+        case 'ledgerSetup':
+        case 'ledgerSave':
+        case 'ledgerVoid': return await partnerLedger(db, action, body, user, request.method);
         case 'listUsers': return listUsers(db);
         case 'addUser': return addUser(db, body);
         case 'deleteUser': return deleteUser(db, body, user);

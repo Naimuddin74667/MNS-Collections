@@ -457,6 +457,15 @@ img,canvas,video,svg{max-width:100%}
 @media (display-mode:standalone){
   #bottomNav{padding-bottom:max(6px,env(safe-area-inset-bottom))}
 }
+#ledger .ledger-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px}
+#ledger label{display:grid;gap:5px;font-size:13px;min-width:0}
+#ledger label>*{width:100%;min-width:0}
+#ledger .panel{margin-bottom:16px}
+#ledger .ledger-balance{border-left:4px solid var(--primary);line-height:1.6}
+#ledger .ledger-note{white-space:normal;overflow-wrap:anywhere;min-width:150px;max-width:340px}
+#ledger .v{font-size:clamp(16px,2vw,22px);overflow-wrap:anywhere}
+#ledger .toolbar{flex-wrap:wrap}
+#ledger .toolbar>*{min-width:0;max-width:100%}
 </style>
 </head>
 <body>
@@ -665,6 +674,7 @@ img,canvas,video,svg{max-width:100%}
       </div>
 
       <!-- Sales -->
+      <div data-view="purchases" id="ledger" class="hidden"></div>
       <div data-view="sales" class="hidden">
         <div class="page-h"><h1>Sales</h1><span class="grow"></span>
           <button class="btn amz-only" id="sImport"><i class="ti ti-refresh"></i> Import Amazon orders</button></div>
@@ -1265,6 +1275,7 @@ $('loginForm').addEventListener('submit', async e => {
 });
 
 function logoutLocal() {
+  $('ledger').replaceChildren();
   token = null; me = null;
   try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
   showLogin();
@@ -1277,10 +1288,11 @@ $('logoutBtn').addEventListener('click', async () => {
 
 // ===================== APP SHELL & NAVIGATION =====================
 const NAV = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['products', 'ti-diamond', 'Products'], ['stock', 'ti-arrows-exchange', 'Stock'],
-  ['sales', 'ti-receipt', 'Sales'], ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'], ['traffic', 'ti-eye', 'Traffic'],
+  ['sales', 'ti-receipt', 'Sales'], ['purchases', 'ti-wallet', 'Purchases & Expenses', true],
+  ['channels', 'ti-building-store', 'Channels', true], ['reports', 'ti-chart-bar', 'Reports'], ['traffic', 'ti-eye', 'Traffic'],
   ['pricing', 'ti-calculator', 'Pricing'], ['labels', 'ti-printer', 'Label Fitter'], ['settings', 'ti-settings', 'Settings']];
 const BOTTOM = [['home', 'ti-home', 'Home'], ['orders', 'ti-package', 'Orders'], ['products', 'ti-diamond', 'Products'], ['sales', 'ti-receipt', 'Sales']];
-const VIEWS = ['home', 'orders', 'products', 'product', 'stock', 'sales', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
+const VIEWS = ['home', 'orders', 'products', 'product', 'stock', 'sales', 'purchases', 'channels', 'reports', 'traffic', 'pricing', 'settings'];
 
 function renderNav() {
   $('sideNav').innerHTML = NAV.filter(n => !n[3] || isAdmin()).map(([k, ic, l]) =>
@@ -1309,7 +1321,7 @@ let curView = 'home';
 function route() {
   if (!me) return;
   const [tab, a, b] = (location.hash.slice(1) || 'home').split('/').map(decodeURIComponent);
-  const t = VIEWS.includes(tab) && (tab !== 'channels' || isAdmin()) ? tab : 'home';
+  const t = VIEWS.includes(tab) && (!['channels','purchases'].includes(tab) || isAdmin()) ? tab : 'home';
   curView = t;
   document.querySelectorAll('[data-view]').forEach(v => v.classList.toggle('hidden', v.dataset.view !== t));
   const navKey = t === 'product' ? 'products' : t;
@@ -1320,6 +1332,7 @@ function route() {
   if (t === 'product') openProductPage(a, b || 'overview');
   if (t === 'stock') { if (a) qeStart(a, b); }
   if (t === 'orders') { if (['new', 'shipped', 'delivered'].includes(a)) oTab = a; renderOrders(); }
+  if (t === 'purchases') loadLedger();
   if (t === 'sales') { if (a === 'toship') $('sStatus').value = 'toship'; renderSales(); }
   if (t === 'channels') { if (!azData) loadAmazonBoard(); else renderAmazonBoard(); }
   if (t === 'reports') renderReports();
@@ -3042,6 +3055,9 @@ $('themeSel').addEventListener('change', e => setTheme(e.target.value));
 if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { if (themePref() === 'system') applyTheme(); });
 applyTheme();
 
+</script>
+<script src="./ledger.js"></script>
+<script>
 boot();
 </script>
 <script>
