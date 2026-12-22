@@ -1637,7 +1637,8 @@ function rkPanel(items) {
     }
   }
   const realVars = items.filter(x => skuParts(x.sku).label);
-  const who = r => r.ps.length > 1 ? (r.ps.length >= realVars.length ? 'All colours' : r.ps.map(x => x ? esc(varLabel(x)) : '').join(', '))
+  const who = r => r.ps.length > 1 ? (r.ps.length >= realVars.length ? 'All colours'
+      : `<span title="${esc(r.ps.map(x => x ? varLabel(x) : '').join(', '))}" style="border-bottom:1px dotted var(--muted)">${r.ps.length} colours</span>`)
     : r.p ? swatch(r.p) + esc(varLabel(r.p)) : esc(r.s.sku);
   const last = rkData.last;
   const upd = last && last.at ? `Checked ${new Date(last.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · every 3 hours` : 'Not checked yet';
