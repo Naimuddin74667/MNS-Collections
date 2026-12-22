@@ -626,7 +626,7 @@ img,canvas,video,svg{max-width:100%}
             <datalist id="colourList"></datalist>
             <p class="hint">Slot 1 is the main photo (Hero); its background is made pure white automatically. Photos are resized to 2000 px JPEG.
               Slots 2–9 are for any extra photos (on model, close-up, size chart, packaging…), up to 8. <b>Drag</b> a photo, or use the arrows, to change the order.
-              <b>Bulk upload</b> (or drop files from your folder onto the photos) places files by the number at the start of the name (01…, 02…); files without a number fill the empty slots. A file with "cutout" in its name goes to the Cut-out slot. Photos 1–9 go to Amazon and the website in this order; the Cut-out (transparent PNG) is used only for the website's pop-out cards.</p>
+              <b>Bulk upload</b> (or drop files from your folder onto the photos) places files by the number at the start of the name (01…, 02…); files without a number fill the empty slots. A file with "cutout" in its name goes to the Cut-out slot. Photos 1–9 go to Amazon and the website in this order; the Cut-out (transparent PNG) is used only for the website's pop-out cards. A file with "swatch" in its name goes to the Swatch slot: a square close-up sent to Amazon only as the picture on that colour's button.</p>
             <div class="ph-grid" id="phGrid"></div>
             <input type="file" id="phFile" accept="image/*" class="hidden">
             <input type="file" id="phMulti" accept="image/*" multiple class="hidden">
@@ -2847,7 +2847,7 @@ $('lfSend').addEventListener('click', e => {
 });
 
 // ---------- photos ----------
-const PH_MAX = 9, phLabel = slot => slot === 10 ? 'Cut-out (PNG) · website' : slot === 1 ? '1 · Hero (main)' : String(slot);
+const PH_MAX = 9, phLabel = slot => slot === 11 ? 'Swatch · Amazon colour button' : slot === 10 ? 'Cut-out (PNG) · website' : slot === 1 ? '1 · Hero (main)' : String(slot);
 let phSku = '', phImages = [], phTarget = 0, phDrag = 0, phShown = '';
 
 async function loadPhotos() {
@@ -2857,10 +2857,10 @@ async function loadPhotos() {
   phShown = phSku;
   const filled = phImages.filter(x => x.slot <= PH_MAX).map(x => x.slot);
   const last = Math.min(PH_MAX, Math.max(1, ...filled) + 1); // show up to the last photo plus one empty slot
-  const slots = [...Array.from({ length: last }, (_, i) => i + 1), 10];
+  const slots = [...Array.from({ length: last }, (_, i) => i + 1), 10, 11];
   $('phGrid').innerHTML = slots.map(slot => {
-    const im = phImages.find(x => x.slot === slot), cut = slot === 10, mv = im && !cut;
-    return `<div class="ph-slot" data-slot="${slot}" ${mv ? 'draggable="true" title="Drag to change the order"' : ''} ${cut ? 'title="Transparent PNG of the piece (background removed). Used for the pop-out cards on the website; not sent to Amazon."' : ''}><div class="ph-box" ${cut ? 'style="background:repeating-conic-gradient(#f3e6e8 0 25%,#fff 0 50%) 0 0/16px 16px"' : ''}>${im ? `<img src="${esc(im.url)}" alt="" draggable="false">` : cut ? 'no cut-out' : 'empty'}</div>
+    const im = phImages.find(x => x.slot === slot), cut = slot === 10, swt = slot === 11, mv = im && !cut && !swt;
+    return `<div class="ph-slot" data-slot="${slot}" ${mv ? 'draggable="true" title="Drag to change the order"' : ''} ${cut ? 'title="Transparent PNG of the piece (background removed). Used for the pop-out cards on the website; not sent to Amazon."' : ''}${swt ? 'title="Square close-up of the stone/colour. Sent to Amazon only as the picture on this colour\'s button; not a gallery photo."' : ''}><div class="ph-box" ${cut ? 'style="background:repeating-conic-gradient(#f3e6e8 0 25%,#fff 0 50%) 0 0/16px 16px"' : ''}>${im ? `<img src="${esc(im.url)}" alt="" draggable="false">` : cut ? 'no cut-out' : swt ? 'no swatch' : 'empty'}</div>
       <div>${esc(phLabel(slot))}${im ? ` · ${Math.round(im.bytes / 1024)} KB` : ''}</div>
       <div class="ph-act">${mv && slot > 1 ? `<button type="button" class="btn ph-mv" data-mv="${slot}" data-to="${slot - 1}" title="Move left">‹</button>` : ''}<button type="button" class="btn" data-up="${slot}">${im ? 'Replace' : 'Add'}</button>
       ${im ? `<button type="button" class="btn" data-del="${slot}">Remove</button>` : ''}${mv && slot < last && slot < PH_MAX ? `<button type="button" class="btn ph-mv" data-mv="${slot}" data-to="${slot + 1}" title="Move right">›</button>` : ''}</div></div>`;
@@ -2925,7 +2925,7 @@ function slotBusy(slot, file, text) {
 }
 async function uploadPhoto(file, slot) {
   slotBusy(slot, file, 'Preparing…');
-  $('phMsg').textContent = `Uploading ${slot === 10 ? 'cut-out' : slot === 1 ? 'Hero' : 'photo ' + slot}…`;
+  $('phMsg').textContent = `Uploading ${slot === 11 ? 'swatch' : slot === 10 ? 'cut-out' : slot === 1 ? 'Hero' : 'photo ' + slot}…`;
   let data;
   try { data = await prepPhoto(file, slot); slotBusy(slot, null, 'Uploading…'); await api('saveImage', { sku: phSku, slot, data }); slotBusy(slot, null, ''); }
   catch (e) { slotBusy(slot, null, ''); throw e; }
@@ -2948,6 +2948,7 @@ async function bulkUpload(list) {
   const files = list.filter(f => /^image\//.test(f.type)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const used = new Set(), taken = new Set(phImages.map(x => x.slot)), numbered = [], rest = [];
   for (const f of files) {
+    if (/swatch/i.test(f.name)) { if (!used.has(11)) { used.add(11); numbered.push([f, 11]); } continue; }
     if (/cut|transp/i.test(f.name) && /cut-?out|transparent|\.png$/i.test(f.name)) { if (!used.has(10)) { used.add(10); numbered.push([f, 10]); } continue; }
     const m = f.name.match(/^0?([1-9])(?!\d)/), n = m ? Number(m[1]) : 0;
     if (n && !used.has(n)) { used.add(n); numbered.push([f, n]); } else rest.push(f);

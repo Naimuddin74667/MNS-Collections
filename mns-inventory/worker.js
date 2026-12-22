@@ -759,6 +759,8 @@ const IMG_MAX = 1900000;
 const imgVer = t => String(t || '').replace(/\D/g, '');
 // Slot 10 = cut-out (transparent WebP/PNG) for the website; never sent to Amazon
 const CUT_SLOT = 10;
+// Slot 11 = swatch (small close-up of the colour) → Amazon's swatch_product_image_locator only; not a gallery photo, not on the website
+const SWATCH_SLOT = 11;
 const imgUrl = (origin, sku, slot, t) => `${origin}/img/${encodeURIComponent(sku)}/${slot}-${imgVer(t)}.${slot === CUT_SLOT ? 'webp' : 'jpg'}`;
 const imgType = b => b[0] === 0x89 && b[1] === 0x50 ? 'image/png' : b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 ? 'image/webp' : 'image/jpeg';
 
@@ -778,7 +780,7 @@ async function listImages(db, url) {
 
 async function saveImage(db, body, user) {
   const sku = String(text(body.sku, 60) || '').toUpperCase(), slot = Math.round(num(body.slot));
-  if (!sku || slot < 1 || (slot > 9 && slot !== CUT_SLOT)) return fail('sku and slot 1–9 (or 10 for the cut-out) are required');
+  if (!sku || slot < 1 || (slot > 9 && slot !== CUT_SLOT && slot !== SWATCH_SLOT)) return fail('sku and slot 1–9 (10 = cut-out, 11 = swatch) are required');
   let bin;
   try { bin = Uint8Array.from(atob(String(body.data || '').replace(/^data:image\/\w+;base64,/, '')), c => c.charCodeAt(0)); }
   catch (e) { return fail('Photo data is not valid'); }
@@ -814,6 +816,9 @@ async function amzPushImages(env, db, body, url) {
   // Remove extra photos still on Amazon from before
   for (let i = more.length + 1; i <= 8; i++) if (attrs['other_product_image_locator_' + i])
     patches.push({ op: 'delete', path: '/attributes/other_product_image_locator_' + i, value: [{ marketplace_id: SP_MARKETPLACE }] });
+  // Swatch (slot 11): the picture on this colour's button on the Amazon page
+  const sw = await db.prepare('SELECT slot, updated_at FROM images WHERE sku = ? AND slot = ?').bind(sku, SWATCH_SLOT).first();
+  if (sw) patches.push({ op: 'replace', path: '/attributes/swatch_product_image_locator', value: loc(sw) });
   return amzPatchItem(env, sku, it.ok ? productTypeOf(it.data) : (text(body.productType, 40) || 'EARRING'), patches, !!body.validate);
 }
 
@@ -1744,7 +1749,7 @@ async function shopCatalog(db, url, request, ctx) {
   const liveOf = Object.fromEntries(live.map(l => [l.sku, l]));
   const imgsOf = {};
   const cutOf = {};
-  imgs.forEach(i => i.slot === CUT_SLOT ? (cutOf[i.sku] = imgUrl(url.origin, i.sku, i.slot, i.updated_at)) : (imgsOf[i.sku] = imgsOf[i.sku] || []).push(imgUrl(url.origin, i.sku, i.slot, i.updated_at)));
+  imgs.forEach(i => i.slot === SWATCH_SLOT ? null : i.slot === CUT_SLOT ? (cutOf[i.sku] = imgUrl(url.origin, i.sku, i.slot, i.updated_at)) : (imgsOf[i.sku] = imgsOf[i.sku] || []).push(imgUrl(url.origin, i.sku, i.slot, i.updated_at)));
   const raw = Object.fromEntries(lrows.map(r => { try { return [r.parent, JSON.parse(r.data)]; } catch (e) { return [r.parent, null]; } }));
   const rows = applyComboStock(prods);
   const fams = new Map();
