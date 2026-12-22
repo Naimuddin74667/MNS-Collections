@@ -230,6 +230,12 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--surface2)}
 .card .vars{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px;color:var(--muted)}
 .card .vars b{color:var(--text);font-weight:600}
 .card .vars b.z{color:var(--bad)}
+.rk-chip{font-size:12.5px;color:var(--muted);margin:-4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-chip b{color:var(--text)} .rk-chip .ti{color:var(--warn)}
+.rk-d{font-size:12.5px;font-weight:500;white-space:nowrap} .rk-d.up{color:var(--ok)} .rk-d.down{color:var(--bad)}
+.rk-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px} .rk-h h3{margin:0}
+.rk-sp{color:var(--muted)} .rk-sp.up{color:var(--ok)} .rk-sp.down{color:var(--bad)} .rk-spark{display:block}
+#pRankSum{font-size:13.5px;color:var(--muted);margin:-4px 0 12px} #pRankSum:empty{display:none} #pRankSum .ti{color:var(--warn)}
 .card .foot{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:8px 14px;border-top:1px solid var(--line2)}
 .card .foot b{color:var(--text);font-weight:500}
 .mini{display:flex;gap:10px;align-items:center;padding:8px;border:1px solid var(--line2);border-radius:10px;cursor:pointer;background:var(--surface)}
@@ -545,6 +551,7 @@ img,canvas,video,svg{max-width:100%}
             <option value="notlisted">Not on Amazon</option><option value="inactive">Inactive</option><option value="all">All</option>
           </select>
         </div>
+        <div id="pRankSum"></div>
         <div class="grid" id="productGrid"></div>
       </div>
 
@@ -1338,6 +1345,7 @@ function route() {
   window.scrollTo(0, 0);
   if (t === 'home') renderHome();
   if (t === 'product') openProductPage(a, b || 'overview');
+  if ((t === 'products' || t === 'product') && (!rkData || Date.now() - rkData._at > 15 * 60000)) loadRanks();
   if (t === 'stock') { if (a) qeStart(a, b); }
   if (t === 'orders') { if (['new', 'shipped', 'delivered'].includes(a)) oTab = a; renderOrders(); }
   if (t === 'purchases') loadLedger();
@@ -1365,6 +1373,7 @@ async function showApp() {
   await refreshAll();
   route();
   if (isAdmin()) loadAmazonBoard(true);
+  loadRanks();
 }
 
 // Lighter refresh after saving a product, price or colour (stock history is unchanged)
@@ -1566,6 +1575,95 @@ function updateCounts() {
   setCount('home', me ? todoItems().filter(i => i.sev === 'bad').length : 0);
 }
 
+// ===================== BEST SELLERS RANK (from the Worker's daily Amazon reading) =====================
+let rkData = null, rkLoading = null;
+const RK_GOALS = [10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 1];
+async function loadRanks() {
+  if (rkLoading) return rkLoading;
+  rkLoading = api('amzRanks').then(d => { rkData = d; d._at = Date.now(); renderProducts(); if (curView === 'product' && pvFam && pvTab === 'overview') renderPvOverview(famOf(pvFam)); })
+    .catch(() => {}).finally(() => { rkLoading = null; });
+  return rkLoading;
+}
+// One category's numbers: latest rank, change since the day before, 7 days ago, best in 30 days, today's target, next goal
+function rkInfo(c) {
+  const days = Object.keys(c.hist).sort(); if (!days.length) return null;
+  const last = days[days.length - 1], now = c.hist[last], prevDay = days[days.length - 2], prev = prevDay ? c.hist[prevDay] : null;
+  const wk = days.filter(d => d <= dayShift(last, -7)).pop(), d30 = dayShift(last, -30);
+  const best = Math.min(...days.filter(d => d >= d30).map(d => c.hist[d]));
+  // today's target: 5% better than the previous day (at least one place); met when the latest reading beats it
+  const tgtOf = r => Math.max(1, Math.min(r - 1, Math.floor(r * 0.95)));
+  const isToday = last === (rkData && rkData.today);
+  const target = isToday && prev ? tgtOf(prev) : tgtOf(now);
+  return { last, now, prev, change: prev ? prev - now : null, week: wk ? c.hist[wk] : null, best, target, hit: isToday && prev ? now <= target : null,
+    goal: RK_GOALS.find(g => g < now) || null, isToday, days };
+}
+function dayShift(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+const rkNum = n => '#' + Number(n).toLocaleString('en-IN');
+function rkDelta(ch) {
+  if (ch == null) return '<span class="rk-d muted">new</span>';
+  if (!ch) return '<span class="rk-d muted">no change</span>';
+  return `<span class="rk-d ${ch > 0 ? 'up' : 'down'}">${ch > 0 ? '▲' : '▼'} ${Math.abs(ch).toLocaleString('en-IN')}</span>`;
+}
+const rkSkus = items => rkData ? rkData.skus.filter(s => items.some(p => p.sku.toUpperCase() === s.sku)) : [];
+// Card chip: the family's best sub-category rank (or main category when there is none)
+function famRank(f) {
+  let pick = null;
+  for (const s of rkSkus(f.items)) for (const c of s.cats) {
+    const i = rkInfo(c); if (!i) continue;
+    const better = !pick || (c.kind === 'sub' && pick.c.kind !== 'sub') || (c.kind === pick.c.kind && i.now < pick.i.now);
+    if (better) pick = { c, i };
+  }
+  if (!pick) return '';
+  return `<div class="rk-chip" title="Amazon Best Sellers Rank · ${esc(fmtDate(pick.i.last))}"><i class="ti ti-trophy"></i> <b>${rkNum(pick.i.now)}</b> in ${esc(pick.c.title)} ${rkDelta(pick.i.change)}</div>`;
+}
+function rkSpark(c, i) {
+  const pts = i.days.slice(-30).map(d => c.hist[d]); if (pts.length < 2) return '';
+  const lo = Math.min(...pts), hi = Math.max(...pts), w = 90, h = 24, sp = hi - lo || 1;
+  // lower rank is better, so better days sit higher on the line
+  const xy = pts.map((r, k) => `${(k * w / (pts.length - 1)).toFixed(1)},${(2 + (r - lo) / sp * (h - 4)).toFixed(1)}`).join(' ');
+  return `<svg class="rk-spark" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}"><polyline points="${xy}" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
+}
+function rkPanel(items) {
+  if (!rkData) return `<div class="panel" style="margin-top:16px"><h3>Amazon Best Sellers Rank</h3><p class="muted">Loading…</p></div>`;
+  const rows = [];
+  for (const s of rkSkus(items)) {
+    const p = items.find(x => x.sku.toUpperCase() === s.sku);
+    for (const c of [...s.cats].sort((a, b) => (a.kind === 'sub' ? 0 : 1) - (b.kind === 'sub' ? 0 : 1))) {
+      const i = rkInfo(c); if (i) rows.push({ p, s, c, i });
+    }
+  }
+  const last = rkData.last;
+  const upd = last && last.at ? `Checked ${new Date(last.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · every 3 hours` : 'Not checked yet';
+  return `<div class="panel" style="margin-top:16px"><div class="rk-h"><h3>Amazon Best Sellers Rank</h3><span class="muted" style="font-size:13px">${upd}</span><span class="grow"></span>
+    ${isAdmin() ? '<button class="btn sm" id="rkRefresh"><i class="ti ti-refresh"></i> Check now</button>' : ''}</div>
+    ${rows.length ? `<table>
+      <tr><th>Variant</th><th>Category</th><th class="num">Rank</th><th class="num">Since yesterday</th><th class="num">7 days ago</th><th class="num">Best 30d</th><th class="num">Today's target</th><th>Next goal</th><th>30 days</th></tr>
+      ${rows.map(({ p, s, c, i }) => `<tr>
+        <td>${p ? swatch(p) + esc(varLabel(p)) : esc(s.sku)} <a href="https://www.amazon.in/dp/${esc(s.asin)}" target="_blank" rel="noopener" class="muted" style="font-size:12px">${esc(s.asin)}</a></td>
+        <td>${c.link ? `<a href="${esc(c.link)}" target="_blank" rel="noopener">${esc(c.title)}</a>` : esc(c.title)}${c.kind === 'main' ? ' <span class="muted" style="font-size:12px">main</span>' : ''}</td>
+        <td class="num"><b>${rkNum(i.now)}</b>${i.isToday ? '' : `<div class="muted" style="font-size:11px">${esc(fmtDate(i.last))}</div>`}</td>
+        <td class="num">${rkDelta(i.change)}</td>
+        <td class="num muted">${i.week ? rkNum(i.week) : '–'}</td>
+        <td class="num">${rkNum(i.best)}</td>
+        <td class="num">${rkNum(i.target)}${i.hit == null ? '' : i.hit ? ' <span class="rk-d up">✓ hit</span>' : ` <span class="muted" style="font-size:12px">${(i.now - i.target).toLocaleString('en-IN')} to go</span>`}</td>
+        <td>${i.goal ? `Top ${i.goal.toLocaleString('en-IN')} <span class="muted" style="font-size:12px">· ${(i.now - i.goal).toLocaleString('en-IN')} places</span>` : '<span class="rk-d up">#1</span>'}</td>
+        <td class="rk-sp ${i.change > 0 ? 'up' : i.change < 0 ? 'down' : ''}">${rkSpark(c, i)}</td></tr>`).join('')}
+    </table>
+    <p class="hint">Lower is better. Amazon's rank follows sales of the last day or two, so it moves every few hours. Today's target is 5% better than yesterday's rank. Under #100 in the sub-category means steady daily sales; top 20 often earns the Best Seller badge.</p>`
+    : `<p class="muted">${rkSkus(items).length ? 'Amazon has not given a rank yet. It appears after the first sales.' : 'Not live on Amazon yet.'}</p>`}</div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('#rkRefresh'); if (!b) return;
+  busy(b, 'Checking…', async () => { const r = await api('amzRankRefresh', {}); await loadRanks(); toast(`Rank checked for ${r.ranked} of ${r.asins} ASINs`); });
+});
+function rankSummary() {
+  if (!rkData || !$('pRankSum')) return;
+  let up = 0, down = 0, hit = 0, n = 0;
+  for (const s of rkData.skus) for (const c of s.cats) { if (c.kind !== 'sub') continue; const i = rkInfo(c); if (!i || !i.isToday) continue; n++;
+    if (i.change > 0) up++; if (i.change < 0) down++; if (i.hit) hit++; }
+  $('pRankSum').innerHTML = n ? `<i class="ti ti-trophy"></i> Amazon rank today: <span class="rk-d up">▲ ${up} improved</span> · <span class="rk-d down">▼ ${down} dropped</span> · <b>${hit}</b> of ${n} hit today's target` : '';
+}
+
 // ===================== PRODUCTS =====================
 function filteredFamilies() {
   const q = $('pSearch').value.trim().toLowerCase(), cat = $('pCategory').value, st = $('pStatus').value;
@@ -1580,6 +1678,7 @@ function filteredFamilies() {
   });
 }
 function renderProducts() {
+  rankSummary();
   if (!products.length) { $('productGrid').innerHTML = '<div class="empty" style="grid-column:1/-1">No products yet. Click <b>Add product</b> to start.</div>'; return; }
   const list = filteredFamilies();
   $('productGrid').innerHTML = list.length ? list.map(f => {
@@ -1590,6 +1689,7 @@ function renderProducts() {
       <div class="body">
         <div class="sku"><span>${esc(f.key)}${f.items[0].category ? ' · ' + esc(f.items[0].category) : ''}</span><span class="stock ${f.items.some(p => !isCombo(p) && p.stock <= 0) ? 'zero' : f.items.some(p => !isCombo(p) && stockClass(p)) ? 'low' : ''}">${f.total} pcs</span></div>
         <div class="name">${esc(f.name)}</div>
+        ${famRank(f)}
         <div class="vars">${f.items.length === 1 && !skuParts(f.items[0].sku).label ? `<span>Stock <b class="${f.items[0].stock <= 0 ? 'z' : ''}">${f.items[0].stock}</b></span>` : f.items.map(p => `<span>${swatch(p)}${esc(varLabel(p))} <b class="${p.stock <= 0 ? 'z' : ''}">${p.stock}</b></span>`).join('')}</div>
       </div>
       <div class="foot"><span>Sell <b>${prices.map(inr).join(' / ')}</b></span><span>${sold} sold · 30d</span></div>
@@ -1664,6 +1764,7 @@ function renderPvOverview(items) {
         ${isCombo(p) ? '' : `<button class="btn sm" data-mv="adjust" data-id="${p.id}" title="Correct the count">Adjust</button>`}
         <button class="btn sm" data-edit="${p.id}" title="Edit details"><i class="ti ti-pencil"></i></button></td></tr>`; }).join('')}
   </table>${items.some(isCombo) ? '<p class="hint">Combo stock = the lowest of its colours. Add or adjust stock on the colours.</p>' : ''}</div>
+  ${rkPanel(items)}
   <div class="panel" style="margin-top:16px"><h3>Recent stock entries</h3>${recent.length ? `<table>
     <tr><th>Date</th><th>SKU</th><th>Type</th><th>Channel</th><th class="num">Qty</th><th class="num">Price</th><th>Note</th></tr>
     ${recent.map(m => `<tr><td>${fmtDate(m.move_date)}</td><td>${esc(m.sku)}</td><td><span class="tag ${m.type}">${label[m.type]}</span>${m.created_by === 'amazon-sync' ? ' <span class="tag auto">auto</span>' : ''}</td>

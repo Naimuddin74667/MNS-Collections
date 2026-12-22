@@ -1545,6 +1545,65 @@ async function amzTrafficFetch(env, db) {
   return { status: 'done', range: state.range, saved: rows.length };
 }
 
+// ---------- Best Sellers Rank (Catalog Items API, salesRanks) ----------
+// One row per IST day, ASIN and category; the latest reading of the day wins. The cron reads every 3 hours.
+const RANK_EVERY_MS = 3 * 3600000;
+async function amzRankFetch(env, db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS amz_rank (
+    date TEXT NOT NULL, asin TEXT NOT NULL, cat_id TEXT NOT NULL, title TEXT, kind TEXT, link TEXT, rank INTEGER NOT NULL,
+    PRIMARY KEY (date, asin, cat_id))`).run();
+  const { results } = await db.prepare("SELECT DISTINCT asin FROM amz_live WHERE asin IS NOT NULL AND asin <> ''").all();
+  const asins = results.map(r => r.asin), day = istDate(), stmts = [];
+  let ranked = 0, errors = [];
+  for (let i = 0; i < asins.length; i += 20) {
+    if (i) await sleep(600); // Catalog API allows 2 calls a second
+    const ids = asins.slice(i, i + 20);
+    const r = await spCall(env, 'GET', `/catalog/2022-04-01/items?identifiersType=ASIN&identifiers=${ids.join(',')}` +
+      `&marketplaceIds=${SP_MARKETPLACE}&includedData=salesRanks&pageSize=20`);
+    if (!r.ok) { errors.push('Amazon ' + r.status + ': ' + JSON.stringify(r.data.errors || r.data).slice(0, 200)); continue; }
+    for (const it of r.data.items || []) {
+      const sr = (it.salesRanks || []).find(s => s.marketplaceId === SP_MARKETPLACE) || (it.salesRanks || [])[0];
+      if (!sr) continue;
+      const rows = [
+        ...(sr.displayGroupRanks || []).map(g => ['g:' + g.websiteDisplayGroup, g.title, 'main', g.link, g.rank]),
+        ...(sr.classificationRanks || []).map(c => ['c:' + c.classificationId, c.title, 'sub', c.link, c.rank]),
+      ].filter(x => x[4] > 0);
+      if (rows.length) ranked++;
+      for (const [id, title, kind, link, rank] of rows)
+        stmts.push(db.prepare(`INSERT INTO amz_rank (date, asin, cat_id, title, kind, link, rank) VALUES (?,?,?,?,?,?,?)
+          ON CONFLICT(date, asin, cat_id) DO UPDATE SET title=excluded.title, kind=excluded.kind, link=excluded.link, rank=excluded.rank`)
+          .bind(day, it.asin, id, title || '', kind, link || null, Math.round(rank)));
+    }
+  }
+  stmts.push(db.prepare("DELETE FROM amz_rank WHERE date < ?").bind(istDate(Date.now() - 400 * DAY_MS)));
+  await db.batch(stmts);
+  const state = { at: new Date().toISOString(), asins: asins.length, ranked, error: errors.join(' | ') || null };
+  await kvSet(db, 'rank_last', JSON.stringify(state));
+  return state;
+}
+async function rankCron(env, db) {
+  const last = JSON.parse(await kvGet(db, 'rank_last') || 'null');
+  if (!last || Date.now() - Date.parse(last.at) > RANK_EVERY_MS) await amzRankFetch(env, db);
+}
+// GET ?action=amzRanks → every SKU with its ASIN and, per category, the rank for each of the last 35 days
+async function amzRanks(db) {
+  await db.prepare(`CREATE TABLE IF NOT EXISTS amz_rank (
+    date TEXT NOT NULL, asin TEXT NOT NULL, cat_id TEXT NOT NULL, title TEXT, kind TEXT, link TEXT, rank INTEGER NOT NULL,
+    PRIMARY KEY (date, asin, cat_id))`).run();
+  const [{ results: live }, { results: rows }] = await Promise.all([
+    db.prepare("SELECT sku, asin FROM amz_live WHERE asin IS NOT NULL AND asin <> ''").all(),
+    db.prepare('SELECT * FROM amz_rank WHERE date >= ? ORDER BY date').bind(istDate(Date.now() - 35 * DAY_MS)).all(),
+  ]);
+  const byAsin = {};
+  for (const r of rows) {
+    const a = byAsin[r.asin] || (byAsin[r.asin] = {});
+    const c = a[r.cat_id] || (a[r.cat_id] = { id: r.cat_id, title: r.title, kind: r.kind, link: r.link, hist: {} });
+    c.title = r.title; c.link = r.link; c.hist[r.date] = r.rank;
+  }
+  return json({ ok: true, today: istDate(), last: JSON.parse(await kvGet(db, 'rank_last') || 'null'),
+    skus: live.map(l => ({ sku: l.sku, asin: l.asin, cats: Object.values(byAsin[l.asin] || {}) })) });
+}
+
 async function amzTraffic(db) {
   // Every active product appears, so SKUs Amazon never showed come back with 0 sessions.
   const { results } = await db.prepare(`SELECT p.sku, p.name, t.asin, COALESCE(t.sessions,0) AS sessions,
@@ -1882,6 +1941,7 @@ export default {
       if (!last || Date.now() - new Date(last).getTime() > 55 * 60000) await amzRefreshStatus(env, env.DB).catch(() => {});
       await afterReports(env, env.DB);
       await trafficCron(env, env.DB).catch(() => {});
+      await rankCron(env, env.DB).catch(e => kvSet(env.DB, 'rank_last', JSON.stringify({ at: new Date().toISOString(), error: String(e.message || e) })));
     })());
   },
 
@@ -1951,6 +2011,7 @@ export default {
         case 'amzOrders': return amzOrders(db);
         case 'amzSetPacked': return amzSetPacked(db, body, user);
         case 'amzTraffic': return amzTraffic(db);
+        case 'amzRanks': return amzRanks(db);
         case 'amzTrafficDay': return amzTrafficDay(db, url);
         case 'amzToday': return amzToday(env, db);
       }
@@ -1993,6 +2054,7 @@ export default {
         case 'amzConfirmShipment': return amzConfirmShipment(env, db, body);
         case 'amzImportPhotos': return amzImportPhotos(env, db, body);
         case 'amzTrafficRequest': return json({ ok: true, ...(await amzTrafficRequest(env, db, body.days)) });
+        case 'amzRankRefresh': { const r = await amzRankFetch(env, db); return r.error && !r.ranked ? fail(r.error, 502) : json({ ok: true, ...r }); }
         case 'amzTrafficFetch': return json({ ok: true, ...(await amzTrafficFetch(env, db)) });
       }
       return fail('Unknown action: ' + action, 404);
