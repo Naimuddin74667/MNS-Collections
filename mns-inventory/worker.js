@@ -1541,6 +1541,7 @@ async function amzTrafficFetch(env, db) {
 
   state.done = true; state.saved = rows.length; state.fetchedAt = new Date().toISOString();
   await kvSet(db, 'traffic_req', JSON.stringify(state));
+  await kvSet(db, 'traffic_updated', state.fetchedAt);
   await kvSet(db, 'traffic_range', JSON.stringify(state.range));
   return { status: 'done', range: state.range, saved: rows.length };
 }
@@ -1616,8 +1617,11 @@ async function amzTraffic(db) {
     ORDER BY sessions DESC, sku`).all();
   const range = JSON.parse(await kvGet(db, 'traffic_range') || 'null'), d30 = istDate(Date.now() - 30 * DAY_MS);
   const { results: days } = await db.prepare('SELECT * FROM amz_traffic_date WHERE date >= ? ORDER BY date').bind(range && range.start < d30 ? range.start : d30).all();
-  return json({ ok: true, days, range,
-    status: JSON.parse(await kvGet(db, 'traffic_req') || 'null'), rows: results });
+  const status = JSON.parse(await kvGet(db, 'traffic_req') || 'null');
+  // Last time any Amazon traffic numbers were saved (main 30-day report or a single-day report)
+  const updated_at = [await kvGet(db, 'traffic_updated'), status && status.fetchedAt, ...days.map(d => d.sku_at)]
+    .filter(Boolean).sort().pop() || null;
+  return json({ ok: true, days, range, status, updated_at, rows: results });
 }
 
 async function amzTrafficDay(db, url) {
@@ -1674,6 +1678,7 @@ async function trafficDayCron(env, db) {
       await db.batch([db.prepare('DELETE FROM amz_traffic_day WHERE date = ?').bind(req.date),
         ...rep.rows.map(r => ins.bind(req.date, r.sku, r.asin, r.sessions, r.page_views, r.units, r.sales, r.buy_box_pct)),
         ...saveDates(db, rep.dates), mark]);
+      await kvSet(db, 'traffic_updated', new Date().toISOString());
     }
     await kvSet(db, 'traffic_day_req', 'null');
   }

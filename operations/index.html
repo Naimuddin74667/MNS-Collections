@@ -744,7 +744,8 @@ img,canvas,video,svg{max-width:100%}
         <button class="btn amz-only" id="tRefresh"><i class="ti ti-refresh"></i> Refresh from Amazon</button></div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px">
         <div class="seg" id="tPeriod" style="max-width:100%;overflow-x:auto;white-space:nowrap"><button data-p="today">Today</button><button data-p="yesterday">Yesterday</button><button data-p="week">This week</button><button data-p="month">This month</button><button data-p="30" class="on">Last 30 days</button></div>
-        <input type="date" id="tPick" aria-label="Pick a day" title="Pick a day" style="width:auto"></div>
+        <input type="date" id="tPick" aria-label="Pick a day" title="Pick a day" style="width:auto">
+        <span class="muted" id="tAsOf"></span></div>
       <div id="tStatus"></div>
       <div class="kpis" id="tKpis"></div>
       <div class="panels w21" style="margin-bottom:16px">
@@ -2645,6 +2646,9 @@ function renderTraffic(r) {
     else if (g.end >= daysAgo(2)) msg += note('The last 2 days can still change: Amazon publishes visits 24–48 hours late.');
   }
   $('tStatus').innerHTML = msg;
+  // Latest day Amazon has sent visits for, and when the portal last saved them
+  const last = (r.days || []).filter(d => d.sessions != null).map(d => d.date).sort().pop();
+  $('tAsOf').innerHTML = last ? `<i class="ti ti-database"></i> Data till <b>${fmtDate(last)}</b>${r.updated_at ? ' · updated ' + fmtDT(r.updated_at) : ''}` : '';
   if (isToday) {
     const t = tToday;
     $('tKpis').innerHTML = [['Orders', t ? t.orders : '…'], ['Units ordered', t ? t.units : '…'], ['Sales', t ? inr(t.sales) : '…'], ['Sessions', '—', 'not published yet']]
