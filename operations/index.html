@@ -2345,8 +2345,8 @@ $('shipForm').addEventListener('submit', e => {
 
 // ===================== ORDERS (New → Shipped → Delivered) =====================
 // Easy Ship statuses from Amazon (EasyShipShipmentStatus). Empty = Self Ship order.
-// New = not yet handed over (pickup not scheduled). Shipped = pickup pending … out for delivery (and returns). Delivered = Delivered.
-const ES_NEW = ['PendingSchedule', 'LabelCanceled'];
+// New = not yet handed over (pickup not scheduled, or scheduled but not picked up yet). Shipped = picked up … out for delivery (and returns). Delivered = Delivered.
+const ES_NEW = ['PendingSchedule', 'PendingPickUp', 'PendingDropOff', 'LabelCanceled'];
 const ES_PROBLEM = ['RejectedByBuyer', 'Undeliverable', 'ReturningToSeller', 'ReturnedToSeller', 'Lost', 'Damaged', 'OutForDelivery_Failed'];
 const ES_LABEL = { PendingSchedule: 'Pickup not scheduled', PendingPickUp: 'Waiting for pickup', PendingDropOff: 'Waiting for drop-off',
   LabelCanceled: 'Label cancelled', PickedUp: 'Picked up', DroppedOff: 'Dropped off', AtOriginFC: 'At Amazon hub', AtDestinationFC: 'At destination hub',
@@ -2357,7 +2357,8 @@ function orderBucket(o) {
   const s = o.status, es = o.easy_ship || '';
   if (s === 'Canceled' || s === 'Unfulfillable') return null;
   if (es === 'Delivered' || (o.delivered_at && ES_PROBLEM.includes(es))) return 'delivered'; // came back after delivery = return
-  if (s === 'Shipped' || (es && !ES_NEW.includes(es))) return 'shipped';
+  if (es && ES_NEW.includes(es)) return 'new'; // stays in New until the courier has it, even if Amazon already says Shipped
+  if (s === 'Shipped' || es) return 'shipped';
   if (TO_SHIP.includes(s) || s === 'Pending' || s === 'InvoiceUnconfirmed') return 'new';
   return null;
 }
@@ -2411,6 +2412,7 @@ function orderCard(o, b, profit) {
     const k = es === 'Delivered' ? 'Shipped' : ES_PROBLEM.includes(es) ? 'Canceled' : 'Unshipped';
     chip = `<span class="st ${k}">${esc(es ? ES_LABEL[es] || es : 'Shipped')}</span>`;
   } else if (o.status === 'Pending') chip = `<span class="st Pending">Payment pending — don't ship yet</span>`;
+  else if (es === 'PendingPickUp' || es === 'PendingDropOff') chip = `<span class="st Unshipped">${esc(ES_LABEL[es])}</span>`;
   else chip = late ? `<span class="st overdue">Late — ship now</span>` : today ? `<span class="st Unshipped">Ship today</span>` : '';
   const items = (o.items || []).map(i => {
     const p = prodBy(i.sku) || {};
