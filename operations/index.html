@@ -924,7 +924,7 @@ img,canvas,video,svg{max-width:100%}
     <label>Note</label><input id="mmNote" placeholder="Supplier, order ID, reason…">
     <div class="foot">
       <button type="button" class="btn" data-close>Cancel</button>
-      <button class="btn primary">Save</button>
+      <button class="btn primary" id="mmSave">Save</button>
     </div>
   </form>
 </div>
@@ -2142,17 +2142,20 @@ function openMove(p, type) {
   $('moveModal').classList.remove('hidden');
   $('mmQty').focus();
 }
-$('moveForm').addEventListener('submit', async e => {
+let mmSaving = false;   // one save at a time: a double-click or Enter + click used to save the entry twice
+$('moveForm').addEventListener('submit', e => {
   e.preventDefault();
-  try {
+  if (mmSaving) return;
+  mmSaving = true;
+  busy($('mmSave'), 'Saving…', async () => {
     const r = await api('addMovement', {
       product_id: Number($('mmPid').value), type: $('mmType').value, qty: $('mmQty').value,
       channel: $('mmChannel').value, unit_price: $('mmPrice').value, note: $('mmNote').value,
       move_date: $('mmDate').value, update_cost: $('mmUpdateCost').checked,
     });
-    closeModals(); toast('Saved — stock now ' + r.stock + (isAdmin() ? '. Amazon is updated automatically.' : ''));
+    closeModals(); toast((r.duplicate ? 'Already saved — not added again. Stock ' : 'Saved — stock now ') + r.stock + (isAdmin() && !r.duplicate ? '. Amazon is updated automatically.' : ''));
     refreshAll();
-  } catch (err) { toast(err.message, true); }
+  }).finally(() => { mmSaving = false; });
 });
 
 function closeModals() { document.querySelectorAll('.modal-bg').forEach(m => m.classList.add('hidden')); }
@@ -2219,6 +2222,7 @@ $('qeForm').addEventListener('submit', e => {
   if (!lines.length) return toast('Add at least one product', true);
   const bad = lines.filter(l => !l.p || !l.qty || (qeType !== 'adjust' && l.qty < 0));
   if (bad.length) return toast('Check: ' + bad.map(l => l.sku || 'empty line').join(', ') + ' — SKU must exist and quantity must be set', true);
+  if ($('qeSave').disabled) return;   // already saving
   busy($('qeSave'), 'Saving…', async () => {
     const done = [], failed = [];
     for (const l of lines) {

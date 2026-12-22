@@ -381,8 +381,14 @@ async function addMovement(db, body, user) {
   const unitPrice = type === 'in' ? num(body.unit_price, product.cost_price) : num(body.unit_price);
   const moveDate = /^\d{4}-\d{2}-\d{2}$/.test(body.move_date || '') ? body.move_date : today();
 
-  await db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
-    VALUES (?,?,?,?,?,?,?,?)`).bind(product.id, type, delta, channel, unitPrice, text(body.note), moveDate, user.username).run();
+  // Skip an exact repeat saved in the last 10 seconds (double-click / double submit). One statement, so two
+  // requests arriving together cannot both get in.
+  const ins = await db.prepare(`INSERT INTO movements (product_id, type, delta, channel, unit_price, note, move_date, created_by)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,?8 WHERE NOT EXISTS (SELECT 1 FROM movements WHERE product_id = ?1 AND type = ?2 AND delta = ?3
+      AND channel IS ?4 AND unit_price IS ?5 AND note IS ?6 AND move_date = ?7 AND created_by IS ?8
+      AND created_at >= datetime('now', '-10 seconds'))`)
+    .bind(product.id, type, delta, channel, unitPrice, text(body.note), moveDate, user.username).run();
+  if (!ins.meta.changes) return json({ ok: true, duplicate: true, stock });
   // A purchase at a new price becomes the product's current cost price
   if (type === 'in' && body.update_cost && unitPrice > 0) {
     await db.prepare("UPDATE products SET cost_price=?, updated_at=datetime('now') WHERE id=?").bind(unitPrice, product.id).run();
